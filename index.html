@@ -438,11 +438,27 @@ const MONTH_MAP = {
   oct: 9, october: 9, nov: 10, november: 10, dec: 11, december: 11
 };
 
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function getWeekYear(weekObj) {
+  if (weekObj?.startDate && /^\d{4}-\d{2}-\d{2}$/.test(weekObj.startDate)) {
+    return parseInt(weekObj.startDate.slice(0, 4), 10);
+  }
+  return new Date().getFullYear();
+}
+
 function inferStartDate(weekObj, fallbackYear = new Date().getFullYear()) {
-  if (weekObj.startDate && /^\d{4}-\d{2}-\d{2}$/.test(weekObj.startDate)) {
+  if (weekObj?.startDate && /^\d{4}-\d{2}-\d{2}$/.test(weekObj.startDate)) {
     return weekObj.startDate;
   }
-  const firstDateStr = weekObj.days?.[0]?.date || "";
+  const firstDateStr = weekObj?.days?.[0]?.date || "";
   const match = firstDateStr.trim().match(/^(\d{1,2})\s+([A-Za-z]+)(?:\s+(\d{4}))?/);
   if (match) {
     const dayNum = parseInt(match[1], 10);
@@ -493,6 +509,51 @@ function setSyncIndicator(state, label) {
     state === "syncing" ? "bg-amber-500 animate-pulse" :
     "bg-rose-500"
   );
+}
+
+/* Password Auth Handlers */
+function togglePasswordVisibility() {
+  const input = document.getElementById("authPassword");
+  const icon = document.getElementById("authEyeIcon");
+  if (!input || !icon) return;
+  const isHidden = input.type === "password";
+  input.type = isHidden ? "text" : "password";
+  icon.className = isHidden ? "fa-regular fa-eye-slash text-xs" : "fa-regular fa-eye text-xs";
+}
+
+async function handlePasswordAuth(event) {
+  event.preventDefault();
+  if (!auth) return;
+  const pwInput = document.getElementById("authPassword");
+  const errEl = document.getElementById("authError");
+  const submitBtn = document.getElementById("authSubmitBtn");
+  const password = pwInput?.value || "";
+
+  errEl.classList.add("hidden");
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Unlocking...";
+
+  try {
+    await signInWithEmailAndPassword(auth, STORE_AUTH_EMAIL, password);
+    if (pwInput) pwInput.value = "";
+  } catch (err) {
+    errEl.textContent = err.code === "auth/invalid-credential" || err.code === "auth/wrong-password"
+      ? "Incorrect password. Please try again."
+      : (err.message || "Authentication failed.");
+    errEl.classList.remove("hidden");
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Unlock Timesheet";
+  }
+}
+
+async function handleSignOut() {
+  if (!auth) return;
+  try {
+    await signOut(auth);
+  } catch (err) {
+    console.error("Sign out error:", err);
+  }
 }
 
 /* Auth State Observer & Cloud Hydration */
@@ -574,100 +635,44 @@ async function persistWeeksToCloud(updatedWeeks, optionalApiKey = null) {
       weeks: updatedWeeks,
       updatedAt: new Date().toISOString()
     };
-    if (optionalApiKey !== null) {
-      payload.geminiApiKey = optionalApiKey;
+    const keyToSave = optionalApiKey !== null
+      ? optionalApiKey
+      : (localStorage.getItem(API_KEY_STORAGE) || "").trim();
+    if (keyToSave) {
+      payload.geminiApiKey = keyToSave;
     }
     await setDoc(getUserWeeksDocRef(currentUser.uid), payload, { merge: true });
     setSyncIndicator("synced", "Cloud");
   } catch (err) {
-    console.error("Failed saving to Firestore:", err);
-    setSyncIndicator("error", "Save Failed");
+    console.error("Failed saving weeks to cloud:", err);
+    setSyncIndicator("error", "Save Error");
   }
 }
 
-/* Auth UI Actions */
-function togglePasswordVisibility() {
-  const input = document.getElementById("authPassword");
-  const icon = document.getElementById("authEyeIcon");
-  if (input.type === "password") {
-    input.type = "text";
-    icon.className = "fa-regular fa-eye-slash text-xs";
-  } else {
-    input.type = "password";
-    icon.className = "fa-regular fa-eye text-xs";
-  }
-}
-
-async function handlePasswordAuth(event) {
-  event.preventDefault();
-  if (!auth) return;
-
-  const password = document.getElementById("authPassword").value;
-  const errEl = document.getElementById("authError");
-  const submitBtn = document.getElementById("authSubmitBtn");
-
-  errEl.classList.add("hidden");
-  submitBtn.disabled = true;
-  submitBtn.textContent = "Unlocking...";
-
-  try {
-    await signInWithEmailAndPassword(auth, STORE_AUTH_EMAIL, password);
-    document.getElementById("authPassword").value = "";
-  } catch (err) {
-    let msg = err.message || "Authentication failed.";
-    if (err.code === "auth/invalid-credential" || err.code === "auth/wrong-password" || err.code === "auth/user-not-found") {
-      msg = "Incorrect password. Please try again.";
-    } else if (err.code === "auth/too-many-requests") {
-      msg = "Too many failed attempts. Please wait a moment and try again.";
-    }
-    errEl.textContent = msg;
-    errEl.classList.remove("hidden");
-  } finally {
-    submitBtn.disabled = false;
-    submitBtn.textContent = "Unlock Timesheet";
-  }
-}
-
-async function handleSignOut() {
-  if (!auth) return;
-  try {
-    await signOut(auth);
-  } catch (err) {
-    console.error("Lock error:", err);
-  }
-}
-
-/* Navigation & Rendering */
-function getWeekYear(w) {
-  return (w.startDate || "").slice(0, 4) || String(new Date().getFullYear());
-}
-
-function formatWeekOptionLabel(w) {
-  const firstDay = w.days?.[0]?.date || "";
-  const lastDay = w.days?.[w.days.length - 1]?.date || "";
-  const range = firstDay && lastDay ? `${firstDay} – ${lastDay}` : firstDay;
-  return range ? `${w.name} · ${range}` : w.name;
-}
-
+/* Week Rendering & Navigation */
 function renderTabs() {
   const select = document.getElementById("weekSelect");
   const prevBtn = document.getElementById("prevWeekBtn");
   const nextBtn = document.getElementById("nextWeekBtn");
-  const delBtn = document.getElementById("deleteWeekBtn");
+  const deleteBtn = document.getElementById("deleteWeekBtn");
+  if (!select) return;
 
-  if (weeks.length === 0) {
-    select.innerHTML = `<option value="-1">No weeks</option>`;
+  select.innerHTML = "";
+  if (!weeks.length) {
+    const opt = document.createElement("option");
+    opt.value = "0";
+    opt.textContent = "No weeks";
+    select.appendChild(opt);
     select.disabled = true;
-    prevBtn.disabled = true;
-    nextBtn.disabled = true;
-    delBtn.disabled = true;
+    if (prevBtn) prevBtn.disabled = true;
+    if (nextBtn) nextBtn.disabled = true;
+    if (deleteBtn) deleteBtn.disabled = true;
     return;
   }
 
   select.disabled = false;
-  delBtn.disabled = false;
-  if (activeIdx >= weeks.length) activeIdx = weeks.length - 1;
-  if (activeIdx < 0) activeIdx = 0;
+  if (deleteBtn) deleteBtn.disabled = false;
+  if (activeIdx < 0 || activeIdx >= weeks.length) activeIdx = 0;
 
   const byYear = new Map();
   weeks.forEach((w, idx) => {
@@ -676,144 +681,132 @@ function renderTabs() {
     byYear.get(yr).push({ w, idx });
   });
 
-  const years = Array.from(byYear.keys()).sort();
-  if (years.length <= 1) {
-    select.innerHTML = weeks.map((w, idx) =>
-      `<option value="${idx}" ${idx === activeIdx ? "selected" : ""}>${formatWeekOptionLabel(w)}</option>`
-    ).join("");
-  } else {
-    select.innerHTML = years.map((yr) => {
-      const options = byYear.get(yr).map(({ w, idx }) =>
-        `<option value="${idx}" ${idx === activeIdx ? "selected" : ""}>${formatWeekOptionLabel(w)}</option>`
-      ).join("");
-      return `<optgroup label="${yr}">${options}</optgroup>`;
-    }).join("");
+  for (const [yr, items] of byYear.entries()) {
+    const group = document.createElement("optgroup");
+    group.label = String(yr);
+    items.forEach(({ w, idx }) => {
+      const opt = document.createElement("option");
+      opt.value = String(idx);
+      const firstDate = w.days?.[0]?.date || "";
+      opt.textContent = firstDate ? `${w.name} (${firstDate})` : w.name;
+      if (idx === activeIdx) opt.selected = true;
+      group.appendChild(opt);
+    });
+    select.appendChild(group);
   }
 
-  prevBtn.disabled = activeIdx <= 0;
-  nextBtn.disabled = activeIdx >= weeks.length - 1;
+  if (prevBtn) prevBtn.disabled = activeIdx <= 0;
+  if (nextBtn) nextBtn.disabled = activeIdx >= weeks.length - 1;
 }
 
-function stepWeek(delta) {
-  const target = activeIdx + delta;
-  if (target >= 0 && target < weeks.length) {
-    switchTab(target);
-  }
-}
-
-function getTodayDateString() {
+function isTodayDate(dateStr, yearNum) {
+  const match = String(dateStr || "").trim().match(/^(\d{1,2})\s+([A-Za-z]+)/);
+  if (!match) return false;
+  const dayNum = parseInt(match[1], 10);
+  const monIdx = MONTH_MAP[match[2].toLowerCase()];
+  if (monIdx === undefined || isNaN(dayNum)) return false;
   const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-}
-
-function getDayIsoDate(weekStartDate, dayIndex) {
-  const [y, m, d] = String(weekStartDate || "").split("-").map(Number);
-  if (!y || !m || !d) return "";
-  const dt = new Date(y, m - 1, d + dayIndex);
-  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+  return now.getFullYear() === yearNum && now.getMonth() === monIdx && now.getDate() === dayNum;
 }
 
 function renderSchedule() {
   const container = document.getElementById("schedule");
-  if (weeks.length === 0) {
+  if (!container) return;
+
+  if (!weeks.length) {
     container.innerHTML = `
-      <div class="col-span-full bg-white rounded-3xl border border-zinc-200/85 shadow-soft p-10 text-center space-y-3 max-w-md mx-auto my-8">
-        <div class="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
-          <i class="fa-regular fa-calendar-days text-lg"></i>
+      <div class="col-span-full bg-white rounded-3xl border border-zinc-200/85 shadow-soft p-10 text-center space-y-3">
+        <div class="mx-auto w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+          <i class="fa-regular fa-calendar-plus text-lg"></i>
         </div>
-        <h2 class="text-sm font-bold text-zinc-950">No Weeks Saved</h2>
-        <p class="text-xs text-zinc-500">Upload a rota photo to extract and organize your weekly shifts.</p>
-        <button type="button" onclick="openUploadModal()"
-          class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-2xs transition">
-          <i class="fa-solid fa-camera text-[11px]"></i>
-          <span>Upload Rota Photo</span>
-        </button>
+        <h2 class="text-sm font-bold text-zinc-950">No weeks uploaded yet</h2>
+        <p class="text-xs text-zinc-500 max-w-xs mx-auto">Tap <strong>+ Photo</strong> above to upload a rota photo and extract shifts automatically.</p>
       </div>
     `;
     return;
   }
 
-  const week = weeks[activeIdx] || weeks[0];
-  const todayIso = getTodayDateString();
-  container.innerHTML = week.days.map((d, dayIdx) => {
-    const dayIso = getDayIsoDate(week.startDate, dayIdx);
-    const isToday = dayIso === todayIso;
-    const totalStaff = d.shifts.reduce((sum, s) => sum + s.staff.length, 0);
-    const blocksHtml = d.shifts.map(s => {
-      const isOffice = s.note && s.note.toLowerCase().includes("office");
+  const currentWeek = weeks[activeIdx] || weeks[0];
+  const weekYear = getWeekYear(currentWeek);
+  const days = Array.isArray(currentWeek.days) ? currentWeek.days : [];
+  let todayCardId = null;
+
+  container.innerHTML = days.map((dayObj, dIdx) => {
+    const isToday = isTodayDate(dayObj.date, weekYear);
+    const cardId = `day-card-${dIdx}`;
+    if (isToday) todayCardId = cardId;
+
+    const cardClasses = isToday
+      ? "bg-emerald-50/35 rounded-3xl border-2 border-emerald-500 ring-4 ring-emerald-500/10 shadow-soft p-5 space-y-4 transition"
+      : "bg-white rounded-3xl border border-zinc-200/85 shadow-soft p-5 space-y-4 transition";
+
+    const shiftsHtml = (dayObj.shifts || []).map((sh) => {
+      const isOffice = /office/i.test(sh.time || "");
       const badgeClass = isOffice
         ? "bg-amber-500 text-zinc-950"
         : "bg-emerald-600 text-white";
-      const noteText = s.note ? ` · ${s.note}` : "";
+      const staffList = Array.isArray(sh.staff) ? sh.staff : [];
+      const chipsHtml = staffList.map((person) =>
+        `<span class="inline-flex items-center px-2.5 py-1 rounded-lg bg-white border border-zinc-200/90 text-xs font-medium text-zinc-800 shadow-2xs">${escapeHtml(person)}</span>`
+      ).join("");
+
       return `
-        <div class="space-y-1.5">
+        <div class="bg-zinc-50/90 border border-zinc-200/75 rounded-2xl p-3 space-y-2.5">
           <div class="flex items-center justify-between gap-2">
-            <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold tracking-tight ${badgeClass} shadow-2xs">
-              ${s.time}${noteText}
+            <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold tracking-tight ${badgeClass}">
+              ${escapeHtml(sh.time)}
             </span>
-            <span class="text-[11px] font-medium text-zinc-400">
-              ${s.staff.length} ${s.staff.length === 1 ? "person" : "staff"}
+            <span class="text-[11px] font-semibold text-zinc-400">
+              ${staffList.length} ${staffList.length === 1 ? "person" : "staff"}
             </span>
           </div>
-          <div class="bg-zinc-50/90 border border-zinc-200/75 rounded-2xl px-3.5 py-2.5 text-[13px] font-medium text-zinc-800 leading-relaxed">
-            ${s.staff.join(", ")}
+          <div class="flex flex-wrap gap-1.5">
+            ${chipsHtml}
           </div>
         </div>
       `;
     }).join("");
 
-    const cardBorderClass = isToday
-      ? "bg-emerald-50/35 rounded-3xl border-2 border-emerald-500 ring-4 ring-emerald-500/10 shadow-soft p-5 flex flex-col gap-4"
-      : "bg-white rounded-3xl border border-zinc-200/85 shadow-soft p-5 flex flex-col gap-4";
-    const headerBorderClass = isToday
-      ? "flex items-center justify-between pb-3.5 border-b border-emerald-200/70"
-      : "flex items-center justify-between pb-3.5 border-b border-zinc-100";
-    const todayBadgeHtml = isToday
-      ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold uppercase tracking-wider shadow-2xs">Today</span>`
-      : "";
-    const datePillClass = isToday
-      ? "text-xs font-semibold text-emerald-700 bg-emerald-100/80 border border-emerald-200/90 px-2.5 py-1 rounded-lg"
-      : "text-xs font-semibold text-zinc-500 bg-zinc-100/80 px-2.5 py-1 rounded-lg";
-
     return `
-      <section ${isToday ? 'id="todayDayCard"' : ""} class="${cardBorderClass}">
-        <div class="${headerBorderClass}">
+      <section id="${cardId}" class="${cardClasses}">
+        <div class="flex items-center justify-between gap-2 pb-3 border-b ${isToday ? "border-emerald-200/80" : "border-zinc-100"}">
           <div class="flex items-center gap-2">
-            <h2 class="text-[15px] font-bold text-zinc-950 tracking-tight">${d.day}</h2>
-            ${todayBadgeHtml}
+            <h2 class="text-sm font-bold text-zinc-950 tracking-tight">${escapeHtml(dayObj.day)}</h2>
+            ${isToday ? `<span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold uppercase tracking-wider">Today</span>` : ""}
           </div>
-          <span class="${datePillClass}">${d.date}</span>
+          <span class="text-xs font-semibold ${isToday ? "text-emerald-700" : "text-zinc-400"}">${escapeHtml(dayObj.date)}</span>
         </div>
-        <div class="flex flex-col gap-3.5">
-          ${blocksHtml}
-        </div>
-        <div class="pt-3 border-t ${isToday ? "border-emerald-200/60" : "border-zinc-100"} flex items-center justify-between text-[11px] font-medium ${isToday ? "text-emerald-800/70" : "text-zinc-400"}">
-          <span>${d.shifts.length} shift ${d.shifts.length === 1 ? "block" : "blocks"}</span>
-          <span>${totalStaff} total shifts</span>
+        <div class="space-y-3">
+          ${shiftsHtml || `<p class="text-xs text-zinc-400 py-2">No shifts scheduled</p>`}
         </div>
       </section>
     `;
   }).join("");
 
-  const todayCard = document.getElementById("todayDayCard");
-  if (todayCard && window.innerWidth < 1024) {
-    requestAnimationFrame(() => {
-      todayCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    });
+  if (todayCardId && window.innerWidth < 768) {
+    setTimeout(() => {
+      document.getElementById(todayCardId)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 100);
   }
 }
 
 function switchTab(idx) {
-  activeIdx = idx;
-  renderTabs();
-  renderSchedule();
+  if (idx >= 0 && idx < weeks.length) {
+    activeIdx = idx;
+    renderTabs();
+    renderSchedule();
+  }
 }
 
-/* Delete Week Modal */
+function stepWeek(delta) {
+  switchTab(activeIdx + delta);
+}
+
+/* Delete Week Handlers */
 function openDeleteWeekModal() {
   if (!weeks.length) return;
-  const week = weeks[activeIdx];
-  document.getElementById("deleteWeekName").textContent = formatWeekOptionLabel(week);
+  const current = weeks[activeIdx];
+  document.getElementById("deleteWeekName").textContent = `${current.name} (${current.days?.[0]?.date || ""})`;
   document.getElementById("deleteWeekModal").classList.remove("hidden");
 }
 
@@ -824,31 +817,19 @@ function closeDeleteWeekModal() {
 async function confirmDeleteWeek() {
   if (!weeks.length) return;
   weeks.splice(activeIdx, 1);
-  if (activeIdx >= weeks.length) activeIdx = Math.max(0, weeks.length - 1);
+  activeIdx = Math.max(0, Math.min(activeIdx, weeks.length - 1));
   closeDeleteWeekModal();
   renderTabs();
   renderSchedule();
   await persistWeeksToCloud(weeks);
 }
 
-/* Upload Rota Photo Modal */
-function openUploadModal() {
-  selectedBase64 = null;
-  document.getElementById("rotaFileInput").value = "";
-  document.getElementById("fileNameText").textContent = "Choose or Take Rota Photo";
-  document.getElementById("uploadStatus").textContent = "";
-  document.getElementById("uploadModal").classList.remove("hidden");
-}
-
-function closeUploadModal() {
-  document.getElementById("uploadModal").classList.add("hidden");
-}
-
-/* Settings Modal */
+/* Settings & Backup Handlers */
 function openSettingsModal() {
-  const savedKey = localStorage.getItem(API_KEY_STORAGE) || "";
-  document.getElementById("apiKeyInput").value = savedKey;
-  document.getElementById("settingsStatus").textContent = "";
+  const input = document.getElementById("apiKeyInput");
+  const statusEl = document.getElementById("settingsStatus");
+  if (input) input.value = localStorage.getItem(API_KEY_STORAGE) || "";
+  if (statusEl) statusEl.textContent = "";
   document.getElementById("settingsModal").classList.remove("hidden");
 }
 
@@ -857,152 +838,174 @@ function closeSettingsModal() {
 }
 
 async function saveApiKeySetting() {
-  const key = document.getElementById("apiKeyInput").value.trim();
+  const input = document.getElementById("apiKeyInput");
   const statusEl = document.getElementById("settingsStatus");
-  if (key) {
-    localStorage.setItem(API_KEY_STORAGE, key);
-    statusEl.className = "text-xs font-medium text-emerald-600 min-h-[18px]";
-    statusEl.textContent = "API key saved and synced to cloud.";
-    await persistWeeksToCloud(weeks, key);
+  const cleaned = (input?.value || "").replace(/[\s"']/g, "").trim();
+  if (cleaned) {
+    localStorage.setItem(API_KEY_STORAGE, cleaned);
   } else {
     localStorage.removeItem(API_KEY_STORAGE);
-    statusEl.className = "text-xs font-medium text-zinc-500 min-h-[18px]";
-    statusEl.textContent = "API key cleared.";
-    await persistWeeksToCloud(weeks, "");
   }
-  setTimeout(() => closeSettingsModal(), 650);
+  await persistWeeksToCloud(weeks, cleaned);
+  if (statusEl) {
+    statusEl.className = "text-xs font-medium text-emerald-600 min-h-[18px]";
+    statusEl.textContent = "Settings saved!";
+  }
+  setTimeout(() => closeSettingsModal(), 450);
 }
 
 async function clearApiKeySetting() {
-  localStorage.removeItem(API_KEY_STORAGE);
-  document.getElementById("apiKeyInput").value = "";
+  const input = document.getElementById("apiKeyInput");
   const statusEl = document.getElementById("settingsStatus");
-  statusEl.className = "text-xs font-medium text-zinc-500 min-h-[18px]";
-  statusEl.textContent = "API key removed.";
+  if (input) input.value = "";
+  localStorage.removeItem(API_KEY_STORAGE);
   await persistWeeksToCloud(weeks, "");
+  if (statusEl) {
+    statusEl.className = "text-xs font-medium text-zinc-500 min-h-[18px]";
+    statusEl.textContent = "API key removed.";
+  }
 }
 
 function exportBackupJson() {
   const payload = {
     app: "UGG Knighstbridge Timesheet",
     exportedAt: new Date().toISOString(),
-    geminiApiKey: localStorage.getItem(API_KEY_STORAGE) || "",
     weeks
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  const dateStamp = new Date().toISOString().slice(0, 10);
-  link.href = url;
-  link.download = `ugg-knightsbridge-timesheet-${dateStamp}.json`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `ugg-timesheet-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
   URL.revokeObjectURL(url);
-
-  const statusEl = document.getElementById("settingsStatus");
-  statusEl.className = "text-xs font-medium text-emerald-600 min-h-[18px]";
-  statusEl.textContent = "Backup JSON exported.";
 }
 
-function importBackupJson(input) {
-  const file = input.files?.[0];
+function importBackupJson(inputEl) {
+  const file = inputEl?.files?.[0];
+  const statusEl = document.getElementById("settingsStatus");
   if (!file) return;
-
   const reader = new FileReader();
   reader.onload = async (e) => {
-    const statusEl = document.getElementById("settingsStatus");
     try {
-      const parsed = JSON.parse(e.target.result);
+      const parsed = JSON.parse(e.target?.result || "{}");
       const importedWeeks = Array.isArray(parsed) ? parsed : parsed.weeks;
-      if (!Array.isArray(importedWeeks) || importedWeeks.length === 0) {
-        throw new Error("Invalid backup format: no weeks found.");
+      if (!Array.isArray(importedWeeks)) {
+        throw new Error("Invalid backup file format.");
       }
       weeks = normalizeAndSortWeeks(importedWeeks);
-      let restoredKey = null;
-      if (parsed && typeof parsed.geminiApiKey === "string" && parsed.geminiApiKey.trim()) {
-        restoredKey = parsed.geminiApiKey.trim();
-        localStorage.setItem(API_KEY_STORAGE, restoredKey);
-        document.getElementById("apiKeyInput").value = restoredKey;
-      }
       activeIdx = findDefaultWeekIndex();
       renderTabs();
       renderSchedule();
-      await persistWeeksToCloud(weeks, restoredKey);
-
-      statusEl.className = "text-xs font-medium text-emerald-600 min-h-[18px]";
-      statusEl.textContent = `Restored ${weeks.length} week(s) and synced to cloud.`;
-      setTimeout(() => closeSettingsModal(), 800);
+      await persistWeeksToCloud(weeks);
+      if (statusEl) {
+        statusEl.className = "text-xs font-medium text-emerald-600 min-h-[18px]";
+        statusEl.textContent = `Restored ${weeks.length} week(s)!`;
+      }
     } catch (err) {
-      statusEl.className = "text-xs font-medium text-rose-600 min-h-[18px]";
-      statusEl.textContent = "Restore failed: " + err.message;
+      if (statusEl) {
+        statusEl.className = "text-xs font-medium text-rose-600 min-h-[18px]";
+        statusEl.textContent = "Restore failed: " + err.message;
+      }
     } finally {
-      input.value = "";
+      inputEl.value = "";
     }
   };
   reader.readAsText(file);
 }
 
-function handleFileSelect(input) {
-  const file = input.files[0];
+/* Upload Modal & Gemini Photo Extraction */
+function openUploadModal() {
+  selectedBase64 = null;
+  const fileInput = document.getElementById("rotaFileInput");
+  const nameText = document.getElementById("fileNameText");
+  const statusEl = document.getElementById("uploadStatus");
+  if (fileInput) fileInput.value = "";
+  if (nameText) nameText.textContent = "Choose or Take Rota Photo";
+  if (statusEl) {
+    statusEl.className = "text-xs font-medium text-zinc-500 min-h-[18px]";
+    statusEl.textContent = "";
+  }
+  document.getElementById("uploadModal").classList.remove("hidden");
+}
+
+function closeUploadModal() {
+  document.getElementById("uploadModal").classList.add("hidden");
+}
+
+function handleFileSelect(inputEl) {
+  const file = inputEl?.files?.[0];
+  const nameText = document.getElementById("fileNameText");
+  const statusEl = document.getElementById("uploadStatus");
   if (!file) return;
+
   selectedMimeType = file.type || "image/jpeg";
-  document.getElementById("fileNameText").textContent = file.name;
+  if (nameText) nameText.textContent = file.name;
+  if (statusEl) {
+    statusEl.className = "text-xs font-medium text-zinc-500 min-h-[18px]";
+    statusEl.textContent = "Image ready to extract.";
+  }
+
   const reader = new FileReader();
   reader.onload = (e) => {
-    selectedBase64 = e.target.result.split(",")[1];
+    const dataUrl = String(e.target?.result || "");
+    selectedBase64 = dataUrl.includes(",") ? dataUrl.split(",")[1] : dataUrl;
   };
   reader.readAsDataURL(file);
 }
 
-async function fetchWithRetry(url, options, maxRetries = 5) {
-  let delay = 1000;
-  for (let i = 0; i < maxRetries; i++) {
-    const response = await fetch(url, options);
-    if (response.ok) return response;
-    if (response.status !== 429 && response.status < 500) {
-      const errData = await response.json().catch(() => ({}));
-      throw new Error(errData.error?.message || `HTTP ${response.status}`);
+async function fetchWithRetry(url, options, maxRetries = 2) {
+  let attempt = 0;
+  while (attempt <= maxRetries) {
+    const res = await fetch(url, options);
+    if (res.ok) return res;
+    if (res.status === 429 || res.status >= 500) {
+      await new Promise((r) => setTimeout(r, 800 * Math.pow(2, attempt)));
+      attempt++;
+      continue;
     }
-    await new Promise(resolve => setTimeout(resolve, delay));
-    delay *= 2;
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody?.error?.message || `HTTP ${res.status}`);
   }
-  throw new Error("Service temporarily busy. Please try again.");
+  throw new Error("Request timed out after retries.");
 }
 
 async function processRotaPhoto() {
-  const apiKey = (localStorage.getItem(API_KEY_STORAGE) || "").trim();
   const statusEl = document.getElementById("uploadStatus");
   const btn = document.getElementById("processBtn");
+  const apiKey = (localStorage.getItem(API_KEY_STORAGE) || "").trim();
 
   if (!apiKey) {
     statusEl.className = "text-xs font-medium text-rose-600 min-h-[18px]";
-    statusEl.textContent = "No API key found. Please add your Gemini API key in Settings first.";
+    statusEl.textContent = "Please add your Gemini API Key in Settings first.";
     return;
   }
   if (!selectedBase64) {
     statusEl.className = "text-xs font-medium text-rose-600 min-h-[18px]";
-    statusEl.textContent = "Please choose a photo first.";
+    statusEl.textContent = "Please select a rota photo first.";
     return;
   }
 
   btn.disabled = true;
   statusEl.className = "text-xs font-medium text-emerald-600 min-h-[18px]";
-  statusEl.textContent = "Reading rota image with Gemini...";
+  statusEl.textContent = "Extracting shifts with Gemini...";
 
-  const prompt = `Extract the weekly staff rota from this image into structured JSON.
+  const prompt = `Extract the weekly store rota schedule from this image into structured JSON.
 Rules:
-1. Extract the week title (e.g., "Week 37") and determine the exact ISO startDate (YYYY-MM-DD) for Monday of that week based on the dates shown in the rota.
-2. Group shifts chronologically by time slot for each day (Monday through Sunday).
-3. Ignore OFF, HOL, BH, SICK, or blank cells.
-4. If a shift is marked as OFFICE (e.g., "08:00 - 17:00 OFFICE"), set "note" to "Office" and "time" to "08:00 - 17:00".
-5. Format dates cleanly like "7 Dec".`;
+- "name": Week label shown on the rota (e.g. "Week 37").
+- "startDate": Monday's exact ISO date in YYYY-MM-DD format (infer the year if not shown, defaulting to ${new Date().getFullYear()}).
+- "days": Array of days from Monday to Sunday. Each day has:
+  - "day": Full English weekday name ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday").
+  - "date": Short date like "7 Dec".
+  - "shifts": Chronologically sorted array of shift blocks, each with:
+    - "time": Shift time range in 24h format "HH:MM - HH:MM" (include "Office" if marked as an office shift).
+    - "staff": Array of first names working that shift.`;
 
   const responseSchema = {
     type: "OBJECT",
     properties: {
       name: { type: "STRING" },
-      startDate: { type: "STRING", description: "YYYY-MM-DD format of Monday" },
+      startDate: { type: "STRING" },
       days: {
         type: "ARRAY",
         items: {
@@ -1016,7 +1019,6 @@ Rules:
                 type: "OBJECT",
                 properties: {
                   time: { type: "STRING" },
-                  note: { type: "STRING" },
                   staff: { type: "ARRAY", items: { type: "STRING" } }
                 },
                 required: ["time", "staff"]
@@ -1031,25 +1033,40 @@ Rules:
   };
 
   try {
-    const response = await fetchWithRetry(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{
-            parts: [
-              { text: prompt },
-              { inlineData: { mimeType: selectedMimeType, data: selectedBase64 } }
-            ]
-          }],
-          generationConfig: {
-            responseMimeType: "application/json",
-            responseSchema
+    const candidateModels = ["gemini-3-flash-preview", "gemini-2.5-flash"];
+    let response = null;
+    let lastError = null;
+
+    for (const modelName of candidateModels) {
+      try {
+        response = await fetchWithRetry(
+          `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{
+                parts: [
+                  { text: prompt },
+                  { inlineData: { mimeType: selectedMimeType, data: selectedBase64 } }
+                ]
+              }],
+              generationConfig: {
+                responseMimeType: "application/json",
+                responseSchema
+              }
+            })
           }
-        })
+        );
+        if (response && response.ok) break;
+      } catch (err) {
+        lastError = err;
       }
-    );
+    }
+
+    if (!response || !response.ok) {
+      throw lastError || new Error("Could not reach Gemini API.");
+    }
 
     const data = await response.json();
     const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
