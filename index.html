@@ -1,0 +1,1030 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#059669">
+<title>UGG Knighstbridge Timesheet</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23059669'/%3E%3Crect x='16' y='20' width='32' height='28' rx='5' fill='none' stroke='%23ffffff' stroke-width='4'/%3E%3Cpath stroke='%23ffffff' stroke-width='4' stroke-linecap='round' d='M24 15v8M40 15v8M16 29h32'/%3E%3C/svg%3E">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+        },
+        boxShadow: {
+          'soft': '0 1px 3px rgba(15, 23, 42, 0.03), 0 8px 24px -6px rgba(15, 23, 42, 0.05)',
+          'float': '0 10px 30px -5px rgba(15, 23, 42, 0.12), 0 4px 10px -2px rgba(15, 23, 42, 0.04)',
+        }
+      }
+    }
+  }
+</script>
+<style>
+  html {
+    overflow-y: scroll;
+    scrollbar-gutter: stable;
+  }
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+</style>
+</head>
+<body class="bg-[#F4F5F7] font-sans text-zinc-900 min-h-screen flex flex-col overflow-x-hidden antialiased selection:bg-emerald-100 selection:text-emerald-950">
+
+  <!-- Firebase Password Authentication Screen -->
+  <div id="authScreen" class="fixed inset-0 z-50 bg-[#F4F5F7] flex items-center justify-center p-4 sm:p-6">
+    <div class="w-full max-w-sm bg-white rounded-3xl border border-zinc-200/90 shadow-float p-7 sm:p-8 space-y-6">
+      <div class="text-center space-y-2">
+        <div class="mx-auto w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-soft">
+          <i class="fa-regular fa-calendar-days text-xl"></i>
+        </div>
+        <h1 class="text-lg font-bold text-zinc-950 tracking-tight">UGG Knighstbridge Timesheet</h1>
+        <p id="authSubtitle" class="text-xs text-zinc-500">Enter store password to unlock shifts</p>
+      </div>
+
+      <div id="authChecking" class="py-3 flex items-center justify-center gap-2 text-xs font-medium text-zinc-500">
+        <i class="fa-solid fa-circle-notch fa-spin text-emerald-600"></i>
+        <span>Checking session...</span>
+      </div>
+
+      <form id="authForm" onsubmit="handlePasswordAuth(event)" class="hidden space-y-4">
+        <div class="space-y-1.5">
+          <label for="authPassword" class="block text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">Password</label>
+          <div class="relative">
+            <input type="password" id="authPassword" required autocomplete="current-password" minlength="6" placeholder="Enter store password"
+              class="w-full pl-3.5 pr-10 py-2.5 bg-zinc-50 border border-zinc-200 rounded-xl text-zinc-900 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/15 focus:border-emerald-600 transition">
+            <button type="button" onclick="togglePasswordVisibility()" aria-label="Toggle password visibility"
+              class="absolute inset-y-0 right-0 px-3 text-zinc-400 hover:text-zinc-700 flex items-center justify-center">
+              <i id="authEyeIcon" class="fa-regular fa-eye text-xs"></i>
+            </button>
+          </div>
+        </div>
+
+        <div id="authError" class="hidden text-xs font-medium text-rose-600 bg-rose-50 border border-rose-200/80 rounded-xl px-3 py-2"></div>
+
+        <button type="submit" id="authSubmitBtn"
+          class="w-full py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-xs font-semibold shadow-soft transition">
+          Unlock Timesheet
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Sticky Top Application Header -->
+  <header id="appHeader" class="hidden sticky top-0 z-30 bg-white/85 backdrop-blur-xl border-b border-zinc-200/80">
+    <div class="max-w-[1440px] mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-3">
+      <!-- Brand & Sync Status -->
+      <div class="flex items-center gap-2 sm:gap-2.5 flex-shrink-0">
+        <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center flex-shrink-0 shadow-xs">
+          <i class="fa-regular fa-calendar-days text-sm sm:text-base"></i>
+        </div>
+        <h1 class="text-sm sm:text-base font-bold text-zinc-950 tracking-tight whitespace-nowrap">UGG Knighstbridge Timesheet</h1>
+        <span id="syncBadge" class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-100 border border-zinc-200/80 text-[11px] font-medium text-zinc-600">
+          <span id="syncDot" class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+          <span id="syncText">Cloud Synced</span>
+        </span>
+      </div>
+
+      <!-- Right Controls: Week Dropdown, + Photo, Settings, Sign Out -->
+      <div class="flex items-center gap-1.5 sm:gap-2.5 flex-shrink-0">
+        <div class="inline-flex items-center bg-white border border-zinc-200/90 rounded-xl shadow-2xs p-0.5">
+          <button type="button" id="prevWeekBtn" onclick="stepWeek(-1)" aria-label="Previous week"
+            class="w-7 h-8 rounded-lg text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition">
+            <i class="fa-solid fa-chevron-left text-[10px]"></i>
+          </button>
+          <div class="relative">
+            <select id="weekSelect" aria-label="Select week" onchange="switchTab(Number(this.value))"
+              class="appearance-none bg-transparent text-zinc-900 text-xs sm:text-sm font-semibold pl-2 pr-6 h-8 focus:outline-none cursor-pointer">
+            </select>
+            <i class="fa-solid fa-chevron-down text-[9px] text-zinc-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2"></i>
+          </div>
+          <button type="button" id="nextWeekBtn" onclick="stepWeek(1)" aria-label="Next week"
+            class="w-7 h-8 rounded-lg text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition">
+            <i class="fa-solid fa-chevron-right text-[10px]"></i>
+          </button>
+          <div class="w-px h-4 bg-zinc-200 mx-0.5"></div>
+          <button type="button" id="deleteWeekBtn" onclick="openDeleteWeekModal()" aria-label="Delete selected week"
+            class="w-7 h-8 rounded-lg text-zinc-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition"
+            title="Delete week">
+            <i class="fa-regular fa-trash-can text-[11px]"></i>
+          </button>
+        </div>
+
+        <button type="button" onclick="openUploadModal()"
+          class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-xs font-semibold px-3 sm:px-3.5 h-9 rounded-xl shadow-2xs transition flex-shrink-0">
+          <i class="fa-solid fa-camera text-[11px]"></i>
+          <span>+ Photo</span>
+        </button>
+
+        <div class="inline-flex items-center bg-zinc-100/90 p-1 rounded-xl border border-zinc-200/80 gap-0.5 flex-shrink-0">
+          <button type="button" onclick="openSettingsModal()" aria-label="Settings"
+            class="w-7 sm:w-auto sm:px-3 h-7 rounded-lg text-xs font-semibold text-zinc-600 hover:text-zinc-950 hover:bg-white transition inline-flex items-center justify-center gap-1.5"
+            title="Settings">
+            <i class="fa-solid fa-gear text-xs"></i>
+            <span class="hidden sm:inline">Settings</span>
+          </button>
+          <button type="button" onclick="handleSignOut()" aria-label="Sign out"
+            class="w-7 sm:w-auto sm:px-2.5 h-7 rounded-lg text-xs font-semibold text-zinc-500 hover:text-rose-600 hover:bg-white transition inline-flex items-center justify-center gap-1.5"
+            title="Sign out">
+            <i class="fa-solid fa-right-from-bracket text-xs"></i>
+            <span class="hidden md:inline">Sign out</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Week Schedule Grid -->
+  <main id="appMain" class="hidden flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 py-4 sm:py-6">
+    <div id="schedule" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5 items-start"></div>
+  </main>
+
+  <!-- Upload Rota Photo Modal -->
+  <div id="uploadModal" class="hidden fixed inset-0 bg-zinc-950/40 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white rounded-t-3xl sm:rounded-3xl shadow-float border border-zinc-200 w-full max-w-md overflow-hidden p-6">
+      <div class="flex items-center justify-between pb-4 border-b border-zinc-100">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <i class="fa-solid fa-camera"></i>
+          </div>
+          <h2 class="font-semibold text-zinc-950 text-[15px] tracking-tight">Upload Rota Photo</h2>
+        </div>
+        <button type="button" onclick="closeUploadModal()"
+          class="text-zinc-400 hover:text-zinc-800 rounded-xl hover:bg-zinc-100 transition w-8 h-8 flex items-center justify-center">
+          <i class="fa-solid fa-xmark text-sm"></i>
+        </button>
+      </div>
+
+      <div class="mt-5 space-y-4">
+        <label id="fileLabel"
+          class="flex flex-col items-center justify-center gap-2 bg-zinc-50 hover:bg-emerald-50/50 border-2 border-dashed border-zinc-200 hover:border-emerald-400 rounded-2xl p-6 text-center cursor-pointer transition">
+          <div class="w-10 h-10 rounded-full bg-white border border-zinc-200/80 shadow-2xs flex items-center justify-center text-emerald-600">
+            <i class="fa-solid fa-image text-sm"></i>
+          </div>
+          <span id="fileNameText" class="text-xs font-semibold text-zinc-800">Choose or Take Rota Photo</span>
+          <span class="text-[11px] text-zinc-400">PNG, JPG or HEIC</span>
+          <input type="file" id="rotaFileInput" accept="image/*" hidden onchange="handleFileSelect(this)">
+        </label>
+
+        <div id="uploadStatus" class="text-xs font-medium text-zinc-500 min-h-[18px]"></div>
+
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-zinc-100">
+          <button type="button" onclick="closeUploadModal()"
+            class="px-4 py-2.5 border border-zinc-200 text-zinc-600 rounded-xl text-xs font-semibold hover:bg-zinc-50 transition">
+            Cancel
+          </button>
+          <button type="button" id="processBtn" onclick="processRotaPhoto()"
+            class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-semibold transition shadow-2xs">
+            Extract Shifts
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="hidden fixed inset-0 bg-zinc-950/40 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white rounded-t-3xl sm:rounded-3xl shadow-float border border-zinc-200 w-full max-w-md overflow-hidden p-6">
+      <div class="flex items-center justify-between pb-4 border-b border-zinc-100">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-zinc-100 text-zinc-800 flex items-center justify-center">
+            <i class="fa-solid fa-gear"></i>
+          </div>
+          <h2 class="font-semibold text-zinc-950 text-[15px] tracking-tight">Settings</h2>
+        </div>
+        <button type="button" onclick="closeSettingsModal()"
+          class="text-zinc-400 hover:text-zinc-800 rounded-xl hover:bg-zinc-100 transition w-8 h-8 flex items-center justify-center">
+          <i class="fa-solid fa-xmark text-sm"></i>
+        </button>
+      </div>
+
+      <div class="mt-5 space-y-4">
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label for="apiKeyInput" class="block text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">
+              Gemini API Key
+            </label>
+            <button type="button" onclick="clearApiKeySetting()"
+              class="text-[11px] font-semibold text-rose-600 hover:text-rose-700">
+              Remove Key
+            </button>
+          </div>
+          <input type="text" id="apiKeyInput" placeholder="AIzaSy..."
+            class="w-full px-3.5 py-2.5 bg-zinc-50 border border-zinc-200 rounded-xl text-zinc-900 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/15 focus:border-emerald-600 transition">
+          <p class="text-[11px] text-zinc-500 leading-relaxed">
+            Saved locally and synced to your cloud account so you can extract shifts from rota photos.
+          </p>
+        </div>
+
+        <div class="pt-4 border-t border-zinc-100 space-y-2.5">
+          <span class="block text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">
+            Timesheet Backup
+          </span>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" onclick="exportBackupJson()"
+              class="inline-flex items-center justify-center gap-2 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 font-semibold px-3.5 py-2.5 rounded-xl border border-zinc-200 text-xs transition">
+              <i class="fa-solid fa-download text-xs text-zinc-500"></i>
+              <span>Export JSON</span>
+            </button>
+            <label for="restoreBackupInput"
+              class="cursor-pointer inline-flex items-center justify-center gap-2 bg-zinc-50 hover:bg-zinc-100 text-zinc-700 font-semibold px-3.5 py-2.5 rounded-xl border border-zinc-200 text-xs transition">
+              <i class="fa-solid fa-upload text-xs text-zinc-500"></i>
+              <span>Import JSON</span>
+              <input type="file" id="restoreBackupInput" accept=".json,application/json" hidden onchange="importBackupJson(this)">
+            </label>
+          </div>
+        </div>
+
+        <div id="settingsStatus" class="text-xs font-medium text-emerald-600 min-h-[18px]"></div>
+
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-zinc-100">
+          <button type="button" onclick="closeSettingsModal()"
+            class="px-4 py-2.5 border border-zinc-200 text-zinc-600 rounded-xl text-xs font-semibold hover:bg-zinc-50 transition">
+            Cancel
+          </button>
+          <button type="button" onclick="saveApiKeySetting()"
+            class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold transition shadow-2xs">
+            Save Settings
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Week Confirmation Modal -->
+  <div id="deleteWeekModal" class="hidden fixed inset-0 bg-zinc-950/40 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white rounded-t-3xl sm:rounded-3xl shadow-float border border-zinc-200 w-full max-w-sm overflow-hidden p-6 space-y-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center flex-shrink-0">
+          <i class="fa-regular fa-trash-can"></i>
+        </div>
+        <div>
+          <h2 class="font-semibold text-zinc-950 text-[15px] tracking-tight">Delete Week</h2>
+          <p class="text-xs text-zinc-500 mt-0.5">Remove <strong id="deleteWeekName" class="text-zinc-800"></strong>?</p>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-3 border-t border-zinc-100">
+        <button type="button" onclick="closeDeleteWeekModal()"
+          class="px-4 py-2.5 border border-zinc-200 text-zinc-600 rounded-xl text-xs font-semibold hover:bg-zinc-50 transition">
+          Cancel
+        </button>
+        <button type="button" onclick="confirmDeleteWeek()"
+          class="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold transition shadow-2xs">
+          Delete
+        </button>
+      </div>
+    </div>
+  </div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import {
+  getAuth,
+  signInWithEmailAndPassword,
+  onAuthStateChanged,
+  signOut
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import {
+  getFirestore,
+  doc,
+  setDoc,
+  onSnapshot
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+const defaultFirebaseConfig = {
+  apiKey: "AIzaSyDf876acNZ60QOylLXfyVs_c15fVQr-l_g",
+  authDomain: "uggtimesheets.firebaseapp.com",
+  projectId: "uggtimesheets",
+  storageBucket: "uggtimesheets.firebasestorage.app",
+  messagingSenderId: "655973098437",
+  appId: "1:655973098437:web:6ec0e1c9faa366bbf1a1ac"
+};
+
+const firebaseConfig = typeof __firebase_config !== "undefined"
+  ? JSON.parse(__firebase_config)
+  : defaultFirebaseConfig;
+const appId = typeof __app_id !== "undefined" ? __app_id : "ugg-knightsbridge-timesheet";
+const STORE_AUTH_EMAIL = "store@ugg-knightsbridge.local";
+
+let auth = null;
+let db = null;
+let currentUser = null;
+let unsubscribeWeeks = null;
+
+try {
+  const fbApp = initializeApp(firebaseConfig);
+  auth = getAuth(fbApp);
+  db = getFirestore(fbApp);
+} catch (err) {
+  console.error("Firebase initialization failed:", err);
+}
+
+const DEFAULT_WEEKS = [
+  {
+    title: "Week 36",
+    startDate: "2026-11-30",
+    days: [
+      {
+        name: "Monday", date: "30 Nov",
+        slots: [
+          { time: "08:00 – 17:00", staff: ["Matilde", "Bogdan", "Carlos"] },
+          { time: "09:00 – 17:00", staff: ["Yun"] },
+          { time: "10:00 – 19:00", staff: ["Ayse", "Kezziah"] },
+          { time: "11:00 – 20:00", staff: ["Rachel"] },
+          { time: "11:30 – 20:30", staff: ["Paul", "Ebenesh", "Elina", "Huda", "Nasteexa"] },
+          { time: "14:00 – 18:00", staff: ["Safa"] },
+          { time: "16:00 – 20:00", staff: ["Husna"] },
+          { time: "16:30 – 20:30", staff: ["Maya"] }
+        ]
+      },
+      {
+        name: "Tuesday", date: "01 Dec",
+        slots: [
+          { time: "09:00 – 17:00", staff: ["Yun"] },
+          { time: "09:00 – 18:00", staff: ["Matilde", "Bogdan"] },
+          { time: "10:00 – 17:00", staff: ["Linh"] },
+          { time: "10:00 – 19:00", staff: ["Ebenesh", "Elina"] },
+          { time: "11:00 – 20:00", staff: ["Huda"] },
+          { time: "11:30 – 20:30", staff: ["Carlos", "Ava", "Rayya", "Besan", "Safa"] },
+          { time: "16:00 – 20:00", staff: ["Rachel", "Husna"] }
+        ]
+      },
+      {
+        name: "Wednesday", date: "02 Dec",
+        slots: [
+          { time: "09:00 – 18:00 (Office)", staff: ["Matilde"] },
+          { time: "09:00 – 18:00", staff: ["Paul", "Ava"] },
+          { time: "10:00 – 19:00", staff: ["Ayse", "Tasnia", "Maya", "Nasteexa"] },
+          { time: "11:00 – 20:00", staff: ["Ifrah"] },
+          { time: "11:30 – 20:30", staff: ["Carlos", "Helin", "Besan", "Huda", "Kezziah"] },
+          { time: "13:00 – 17:00", staff: ["Linh"] },
+          { time: "14:30 – 20:30", staff: ["Alisha"] },
+          { time: "16:00 – 20:00", staff: ["Arbenita"] }
+        ]
+      },
+      {
+        name: "Thursday", date: "03 Dec",
+        slots: [
+          { time: "08:00 – 17:00", staff: ["Matilde", "Ebenesh", "Helin"] },
+          { time: "10:00 – 19:00", staff: ["Paul", "Tasnia", "Nasteexa"] },
+          { time: "11:00 – 20:00", staff: ["Huda"] },
+          { time: "11:30 – 20:30", staff: ["Bogdan", "Ava", "Zoubir", "Ayse", "Safa"] },
+          { time: "14:30 – 20:30", staff: ["Alisha"] },
+          { time: "16:00 – 20:00", staff: ["Yusuf"] }
+        ]
+      },
+      {
+        name: "Friday", date: "04 Dec",
+        slots: [
+          { time: "08:00 – 17:00", staff: ["Matilde", "Paul", "Bogdan"] },
+          { time: "10:00 – 14:00", staff: ["Zara"] },
+          { time: "10:00 – 19:00", staff: ["Zoubir", "Elina", "Arbenita", "Nasteexa"] },
+          { time: "11:00 – 20:00", staff: ["Besan"] },
+          { time: "11:30 – 20:30", staff: ["Carlos", "Ebenesh", "Ayse", "Ihfaz"] },
+          { time: "14:00 – 20:00", staff: ["Ifrah"] },
+          { time: "16:00 – 20:00", staff: ["Maya"] },
+          { time: "16:30 – 20:30", staff: ["Tasnia", "Yusuf"] }
+        ]
+      },
+      {
+        name: "Saturday", date: "05 Dec",
+        slots: [
+          { time: "09:00 – 18:00", staff: ["Ava", "Helin"] },
+          { time: "10:00 – 19:00", staff: ["Zoubir", "Ihfaz", "Arbenita", "Rachel", "Zara"] },
+          { time: "10:30 – 19:30", staff: ["Maya"] },
+          { time: "11:00 – 20:00", staff: ["Tasnia", "Alisha", "Husna"] },
+          { time: "11:30 – 20:30", staff: ["Paul", "Bogdan", "Martell", "Safa", "Ifrah", "Nasteexa"] }
+        ]
+      },
+      {
+        name: "Sunday", date: "06 Dec",
+        slots: [
+          { time: "09:30 – 18:30", staff: ["Carlos", "Ebenesh", "Helin", "Martell"] },
+          { time: "12:00 – 17:00", staff: ["Safa"] },
+          { time: "12:00 – 18:00", staff: ["Elina", "Maya", "Ifrah", "Huda", "Linh", "Arbenita"] },
+          { time: "12:00 – 18:30", staff: ["Ayse"] },
+          { time: "13:00 – 17:00", staff: ["Tasnia", "Yusuf"] },
+          { time: "14:00 – 18:00", staff: ["Rayya"] },
+          { time: "14:30 – 18:30", staff: ["Besan"] }
+        ]
+      }
+    ]
+  }
+];
+
+const MONTHS = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
+
+function inferStartDate(wk) {
+  if (wk.startDate && /^\d{4}-\d{2}-\d{2}$/.test(wk.startDate)) return wk.startDate;
+  const firstDay = wk.days && wk.days[0] && wk.days[0].date ? wk.days[0].date : "";
+  const match = firstDay.match(/(\d{1,2})\s+([A-Za-z]{3})/);
+  const year = wk.year || 2026;
+  if (match && MONTHS[match[2]] !== undefined) {
+    const m = String(MONTHS[match[2]] + 1).padStart(2, "0");
+    const d = String(Number(match[1])).padStart(2, "0");
+    return `${year}-${m}-${d}`;
+  }
+  const wkNum = Number(String(wk.title || "").replace(/\D/g, "")) || 1;
+  const base = new Date(Date.UTC(year, 0, 1 + (wkNum - 1) * 7));
+  return base.toISOString().slice(0, 10);
+}
+
+function getWeekYear(wk) {
+  return Number(inferStartDate(wk).slice(0, 4)) || 2026;
+}
+
+function sortWeeksChronologically(list) {
+  return [...list]
+    .map((w) => ({ ...w, startDate: inferStartDate(w) }))
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+}
+
+function findDefaultWeekIndex(list) {
+  if (!list.length) return 0;
+  const todayIso = new Date().toISOString().slice(0, 10);
+  for (let i = 0; i < list.length; i++) {
+    const start = new Date(list[i].startDate + "T00:00:00Z");
+    const end = new Date(start.getTime() + 6 * 86400000);
+    const endIso = end.toISOString().slice(0, 10);
+    if (todayIso >= list[i].startDate && todayIso <= endIso) return i;
+  }
+  const upcomingIdx = list.findIndex((w) => w.startDate >= todayIso);
+  return upcomingIdx !== -1 ? upcomingIdx : list.length - 1;
+}
+
+let WEEKS = sortWeeksChronologically(DEFAULT_WEEKS);
+let activeTab = findDefaultWeekIndex(WEEKS);
+let selectedBase64 = null;
+let selectedMimeType = null;
+let geminiApiKeyCache = localStorage.getItem("ugg_gemini_api_key") || "";
+
+function setSyncStatus(state, text) {
+  const dot = document.getElementById("syncDot");
+  const label = document.getElementById("syncText");
+  if (!dot || !label) return;
+  label.textContent = text;
+  if (state === "synced") dot.className = "w-1.5 h-1.5 rounded-full bg-emerald-500";
+  else if (state === "syncing") dot.className = "w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse";
+  else dot.className = "w-1.5 h-1.5 rounded-full bg-rose-500";
+}
+
+function getUserDocRef(uid) {
+  return doc(db, "artifacts", appId, "users", uid, "timesheet", "weeksData");
+}
+
+async function saveWeeks() {
+  WEEKS = sortWeeksChronologically(WEEKS);
+  localStorage.setItem("ugg_timesheet_weeks", JSON.stringify(WEEKS));
+  if (!db || !currentUser) return;
+  setSyncStatus("syncing", "Saving...");
+  try {
+    await setDoc(getUserDocRef(currentUser.uid), {
+      weeks: WEEKS,
+      geminiApiKey: geminiApiKeyCache,
+      updatedAt: new Date().toISOString()
+    }, { merge: true });
+    setSyncStatus("synced", "Cloud Synced");
+  } catch (err) {
+    console.error("Firestore save failed:", err);
+    setSyncStatus("error", "Sync Error");
+  }
+}
+
+/* Authentication UI & Handlers */
+function togglePasswordVisibility() {
+  const pwdInput = document.getElementById("authPassword");
+  const eyeIcon = document.getElementById("authEyeIcon");
+  const isPwd = pwdInput.type === "password";
+  pwdInput.type = isPwd ? "text" : "password";
+  eyeIcon.className = isPwd ? "fa-regular fa-eye-slash text-xs" : "fa-regular fa-eye text-xs";
+}
+
+function formatAuthError(code) {
+  const map = {
+    "auth/invalid-credential": "Incorrect password.",
+    "auth/user-not-found": "Store account not found in Firebase.",
+    "auth/wrong-password": "Incorrect password.",
+    "auth/too-many-requests": "Too many attempts. Please try again shortly."
+  };
+  return map[code] || "Sign-in failed. Check your Firebase config and password.";
+}
+
+async function handlePasswordAuth(e) {
+  e.preventDefault();
+  if (!auth) return;
+
+  const password = document.getElementById("authPassword").value;
+  const errEl = document.getElementById("authError");
+  const submitBtn = document.getElementById("authSubmitBtn");
+
+  errEl.classList.add("hidden");
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Unlocking...";
+
+  try {
+    await signInWithEmailAndPassword(auth, STORE_AUTH_EMAIL, password);
+    document.getElementById("authPassword").value = "";
+  } catch (err) {
+    errEl.textContent = formatAuthError(err.code);
+    errEl.classList.remove("hidden");
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Unlock Timesheet";
+  }
+}
+
+async function handleSignOut() {
+  if (!auth) return;
+  if (unsubscribeWeeks) {
+    unsubscribeWeeks();
+    unsubscribeWeeks = null;
+  }
+  await signOut(auth);
+}
+
+/* Week Dropdown & Schedule Rendering */
+function initDropdown() {
+  const select = document.getElementById("weekSelect");
+  const prevBtn = document.getElementById("prevWeekBtn");
+  const nextBtn = document.getElementById("nextWeekBtn");
+  const delBtn = document.getElementById("deleteWeekBtn");
+  select.innerHTML = "";
+
+  if (WEEKS.length === 0) {
+    const opt = document.createElement("option");
+    opt.value = -1;
+    opt.textContent = "No weeks";
+    select.appendChild(opt);
+    prevBtn.disabled = true;
+    nextBtn.disabled = true;
+    delBtn.disabled = true;
+    return;
+  }
+
+  const byYear = {};
+  WEEKS.forEach((wk, i) => {
+    const yr = getWeekYear(wk);
+    if (!byYear[yr]) byYear[yr] = [];
+    byYear[yr].push({ wk, i });
+  });
+
+  Object.keys(byYear).sort().forEach((yr) => {
+    const group = document.createElement("optgroup");
+    group.label = yr;
+    byYear[yr].forEach(({ wk, i }) => {
+      const opt = document.createElement("option");
+      opt.value = i;
+      const range = wk.days && wk.days.length
+        ? ` · ${wk.days[0].date} – ${wk.days[wk.days.length - 1].date}`
+        : "";
+      opt.textContent = `${wk.title}${range}`;
+      group.appendChild(opt);
+    });
+    select.appendChild(group);
+  });
+
+  if (activeTab >= WEEKS.length) activeTab = WEEKS.length - 1;
+  if (activeTab < 0) activeTab = 0;
+
+  select.value = activeTab;
+  prevBtn.disabled = activeTab <= 0;
+  nextBtn.disabled = activeTab >= WEEKS.length - 1;
+  delBtn.disabled = false;
+}
+
+function stepWeek(delta) {
+  const next = activeTab + delta;
+  if (next >= 0 && next < WEEKS.length) {
+    switchTab(next);
+  }
+}
+
+function render() {
+  const container = document.getElementById("schedule");
+  container.innerHTML = "";
+
+  if (WEEKS.length === 0) {
+    container.innerHTML = `
+      <div class="col-span-full bg-white rounded-3xl border border-zinc-200/85 shadow-soft p-10 text-center space-y-3">
+        <div class="mx-auto w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+          <i class="fa-regular fa-calendar-plus text-lg"></i>
+        </div>
+        <h2 class="text-sm font-bold text-zinc-950">No weeks in timesheet</h2>
+        <p class="text-xs text-zinc-500">Tap <strong>+ Photo</strong> above to upload a rota photo.</p>
+      </div>
+    `;
+    return;
+  }
+
+  const week = WEEKS[activeTab] || WEEKS[0];
+
+  week.days.forEach((day) => {
+    const card = document.createElement("div");
+    card.className = "bg-white rounded-3xl border border-zinc-200/85 shadow-soft p-5 flex flex-col gap-3.5";
+
+    let bodyHtml = "";
+    if (!day.slots || day.slots.length === 0) {
+      bodyHtml = `
+        <div class="rounded-2xl bg-zinc-50/70 border border-dashed border-zinc-200/80 py-6 text-center text-xs font-medium text-zinc-400">
+          No shifts scheduled
+        </div>
+      `;
+    } else {
+      bodyHtml = day.slots.map((slot) => {
+        const isOffice = slot.time.toLowerCase().includes("office");
+        const pillClass = isOffice
+          ? "bg-amber-500 text-zinc-950 border-amber-600"
+          : "bg-emerald-600 text-white border-emerald-700";
+
+        return `
+          <div class="rounded-2xl bg-zinc-50/90 border border-zinc-200/70 p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg border text-[11px] font-semibold tracking-tight ${pillClass}">
+                ${slot.time}
+              </span>
+              <span class="text-[11px] font-semibold text-zinc-400">${slot.staff.length}</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              ${slot.staff.map((name) => `
+                <span class="px-2.5 py-1 rounded-xl bg-white border border-zinc-200/80 text-xs font-medium text-zinc-800 shadow-2xs">
+                  ${name}
+                </span>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    card.innerHTML = `
+      <div class="flex items-baseline justify-between gap-2 pb-3 border-b border-zinc-100">
+        <span class="text-sm font-bold text-zinc-950 tracking-tight">${day.name}</span>
+        <span class="text-xs font-medium text-zinc-400">${day.date}</span>
+      </div>
+      <div class="space-y-2.5">${bodyHtml}</div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+function switchTab(index) {
+  activeTab = index;
+  initDropdown();
+  render();
+}
+
+/* Delete Week Modal */
+function openDeleteWeekModal() {
+  if (!WEEKS[activeTab]) return;
+  document.getElementById("deleteWeekName").textContent = WEEKS[activeTab].title;
+  document.getElementById("deleteWeekModal").classList.remove("hidden");
+}
+
+function closeDeleteWeekModal() {
+  document.getElementById("deleteWeekModal").classList.add("hidden");
+}
+
+async function confirmDeleteWeek() {
+  if (!WEEKS[activeTab]) return;
+  WEEKS.splice(activeTab, 1);
+  if (activeTab >= WEEKS.length) activeTab = Math.max(0, WEEKS.length - 1);
+  closeDeleteWeekModal();
+  initDropdown();
+  render();
+  await saveWeeks();
+}
+
+/* Upload Photo Modal */
+function openUploadModal() {
+  selectedBase64 = null;
+  selectedMimeType = null;
+  const input = document.getElementById("rotaFileInput");
+  if (input) input.value = "";
+  document.getElementById("fileNameText").textContent = "Choose or Take Rota Photo";
+  document.getElementById("uploadStatus").textContent = "";
+  document.getElementById("uploadModal").classList.remove("hidden");
+}
+
+function closeUploadModal() {
+  document.getElementById("uploadModal").classList.add("hidden");
+}
+
+function handleFileSelect(input) {
+  const file = input.files[0];
+  if (!file) return;
+  document.getElementById("fileNameText").textContent = file.name;
+  selectedMimeType = file.type || "image/jpeg";
+
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    selectedBase64 = e.target.result.split(",")[1];
+  };
+  reader.readAsDataURL(file);
+}
+
+/* Settings & Backup Modal */
+function openSettingsModal() {
+  document.getElementById("apiKeyInput").value = geminiApiKeyCache;
+  document.getElementById("settingsStatus").textContent = "";
+  document.getElementById("settingsModal").classList.remove("hidden");
+}
+
+function closeSettingsModal() {
+  document.getElementById("settingsModal").classList.add("hidden");
+}
+
+async function saveApiKeySetting() {
+  const val = document.getElementById("apiKeyInput").value.trim();
+  geminiApiKeyCache = val;
+  localStorage.setItem("ugg_gemini_api_key", val);
+  document.getElementById("settingsStatus").textContent = "Saved.";
+  await saveWeeks();
+  setTimeout(closeSettingsModal, 450);
+}
+
+async function clearApiKeySetting() {
+  geminiApiKeyCache = "";
+  localStorage.removeItem("ugg_gemini_api_key");
+  document.getElementById("apiKeyInput").value = "";
+  document.getElementById("settingsStatus").textContent = "API key removed.";
+  await saveWeeks();
+}
+
+function exportBackupJson() {
+  const payload = JSON.stringify({
+    weeks: WEEKS,
+    geminiApiKey: geminiApiKeyCache,
+    exportedAt: new Date().toISOString()
+  }, null, 2);
+  const blob = new Blob([payload], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `ugg-knightsbridge-timesheet-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  document.getElementById("settingsStatus").textContent = "Backup JSON downloaded.";
+}
+
+function importBackupJson(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const statusEl = document.getElementById("settingsStatus");
+  const reader = new FileReader();
+  reader.onload = async () => {
+    try {
+      const parsed = JSON.parse(String(reader.result || "{}"));
+      const list = Array.isArray(parsed) ? parsed : parsed.weeks;
+      if (!Array.isArray(list) || !list.length) throw new Error("Invalid backup file.");
+      WEEKS = sortWeeksChronologically(list);
+      if (typeof parsed.geminiApiKey === "string") {
+        geminiApiKeyCache = parsed.geminiApiKey.trim();
+        localStorage.setItem("ugg_gemini_api_key", geminiApiKeyCache);
+        document.getElementById("apiKeyInput").value = geminiApiKeyCache;
+      }
+      activeTab = 0;
+      initDropdown();
+      render();
+      await saveWeeks();
+      statusEl.className = "text-xs font-medium text-emerald-600 min-h-[18px]";
+      statusEl.textContent = `Restored ${WEEKS.length} week(s).`;
+    } catch (err) {
+      statusEl.className = "text-xs font-medium text-rose-600 min-h-[18px]";
+      statusEl.textContent = "Invalid backup JSON file.";
+    }
+  };
+  reader.readAsText(file);
+  input.value = "";
+}
+
+/* Gemini Photo Extraction */
+async function fetchWithRetry(url, options, maxRetries = 4) {
+  let delay = 1000;
+  for (let i = 0; i < maxRetries; i++) {
+    const res = await fetch(url, options);
+    if (res.ok) return res;
+    if (res.status === 429 || res.status >= 500) {
+      await new Promise((r) => setTimeout(r, delay));
+      delay *= 2;
+      continue;
+    }
+    const errText = await res.text();
+    throw new Error(`API Error (${res.status}): ${errText}`);
+  }
+  throw new Error("Request failed after multiple retries.");
+}
+
+async function processRotaPhoto() {
+  const statusEl = document.getElementById("uploadStatus");
+  const btn = document.getElementById("processBtn");
+
+  if (!selectedBase64) {
+    statusEl.className = "text-xs font-medium text-rose-600 min-h-[18px]";
+    statusEl.textContent = "Please choose a rota photo first.";
+    return;
+  }
+
+  btn.disabled = true;
+  statusEl.className = "text-xs font-medium text-zinc-500 min-h-[18px]";
+  statusEl.textContent = "Reading shifts from image...";
+
+  const prompt = `Extract the weekly staff shift schedule from this rota image.
+Rules:
+1. Extract the week title (e.g. "Week 37") and the exact Monday start date in YYYY-MM-DD format (e.g. "2026-12-07").
+2. Include all 7 days (Monday through Sunday) with short date (e.g. "07 Dec").
+3. Only include working shifts with time ranges (format as "HH:MM – HH:MM", e.g. "08:00 – 17:00" or "09:00 – 18:00 (Office)").
+4. Ignore days off ("D"), sick days ("S"), "na", and availability notes ("all", "after 2pm").
+5. Group staff working the exact same shift time together, sorted chronologically by start time.
+6. Use ONLY first names (remove all surnames).`;
+
+  const payload = {
+    contents: [{
+      role: "user",
+      parts: [
+        { text: prompt },
+        { inlineData: { mimeType: selectedMimeType, data: selectedBase64 } }
+      ]
+    }],
+    generationConfig: {
+      responseMimeType: "application/json",
+      responseSchema: {
+        type: "OBJECT",
+        properties: {
+          title: { type: "STRING" },
+          startDate: { type: "STRING", description: "Monday start date in YYYY-MM-DD format" },
+          days: {
+            type: "ARRAY",
+            items: {
+              type: "OBJECT",
+              properties: {
+                name: { type: "STRING" },
+                date: { type: "STRING" },
+                slots: {
+                  type: "ARRAY",
+                  items: {
+                    type: "OBJECT",
+                    properties: {
+                      time: { type: "STRING" },
+                      staff: { type: "ARRAY", items: { type: "STRING" } }
+                    },
+                    required: ["time", "staff"]
+                  }
+                }
+              },
+              required: ["name", "date", "slots"]
+            }
+          }
+        },
+        required: ["title", "startDate", "days"]
+      }
+    }
+  };
+
+  try {
+    const apiKey = geminiApiKeyCache.trim();
+    const res = await fetchWithRetry(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      }
+    );
+
+    const data = await res.json();
+    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawText) throw new Error("No shift data returned.");
+
+    const newWeek = JSON.parse(rawText);
+    newWeek.startDate = inferStartDate(newWeek);
+
+    const existingIdx = WEEKS.findIndex((w) => inferStartDate(w) === newWeek.startDate);
+    if (existingIdx !== -1) {
+      WEEKS[existingIdx] = newWeek;
+    } else {
+      WEEKS.push(newWeek);
+    }
+
+    WEEKS = sortWeeksChronologically(WEEKS);
+    activeTab = WEEKS.findIndex((w) => w.startDate === newWeek.startDate);
+    if (activeTab < 0) activeTab = 0;
+
+    initDropdown();
+    render();
+    await saveWeeks();
+    closeUploadModal();
+  } catch (err) {
+    statusEl.className = "text-xs font-medium text-rose-600 min-h-[18px]";
+    statusEl.textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/* Auth State Observer & Cloud Hydration */
+if (auth && db) {
+  onAuthStateChanged(auth, (user) => {
+    document.getElementById("authChecking").classList.add("hidden");
+
+    if (user) {
+      currentUser = user;
+      document.getElementById("authScreen").classList.add("hidden");
+      document.getElementById("appHeader").classList.remove("hidden");
+      document.getElementById("appMain").classList.remove("hidden");
+
+      setSyncStatus("syncing", "Syncing...");
+      if (unsubscribeWeeks) unsubscribeWeeks();
+
+      unsubscribeWeeks = onSnapshot(getUserDocRef(user.uid), async (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          if (Array.isArray(data.weeks)) {
+            const currentStart = WEEKS[activeTab]?.startDate;
+            WEEKS = sortWeeksChronologically(data.weeks);
+            localStorage.setItem("ugg_timesheet_weeks", JSON.stringify(WEEKS));
+            if (currentStart) {
+              const idx = WEEKS.findIndex((w) => w.startDate === currentStart);
+              activeTab = idx !== -1 ? idx : findDefaultWeekIndex(WEEKS);
+            } else {
+              activeTab = findDefaultWeekIndex(WEEKS);
+            }
+          }
+          if (typeof data.geminiApiKey === "string" && data.geminiApiKey.trim()) {
+            geminiApiKeyCache = data.geminiApiKey.trim();
+            localStorage.setItem("ugg_gemini_api_key", geminiApiKeyCache);
+          }
+        } else {
+          const cached = localStorage.getItem("ugg_timesheet_weeks");
+          if (cached) {
+            try {
+              WEEKS = sortWeeksChronologically(JSON.parse(cached));
+            } catch (_) { }
+          }
+          activeTab = findDefaultWeekIndex(WEEKS);
+          await saveWeeks();
+        }
+        initDropdown();
+        render();
+        setSyncStatus("synced", "Cloud Synced");
+      }, (err) => {
+        console.error("Firestore listener error:", err);
+        setSyncStatus("error", "Offline");
+        initDropdown();
+        render();
+      });
+    } else {
+      currentUser = null;
+      if (unsubscribeWeeks) {
+        unsubscribeWeeks();
+        unsubscribeWeeks = null;
+      }
+      document.getElementById("appHeader").classList.add("hidden");
+      document.getElementById("appMain").classList.add("hidden");
+      document.getElementById("authScreen").classList.remove("hidden");
+      document.getElementById("authForm").classList.remove("hidden");
+    }
+  });
+} else {
+  document.getElementById("authChecking").classList.add("hidden");
+  document.getElementById("authForm").classList.remove("hidden");
+  const errEl = document.getElementById("authError");
+  errEl.textContent = "Firebase configuration missing. Update defaultFirebaseConfig in the HTML file.";
+  errEl.classList.remove("hidden");
+}
+
+// Expose handlers globally for inline HTML attributes inside module script
+Object.assign(window, {
+  handlePasswordAuth,
+  togglePasswordVisibility,
+  handleSignOut,
+  stepWeek,
+  switchTab,
+  openDeleteWeekModal,
+  closeDeleteWeekModal,
+  confirmDeleteWeek,
+  openUploadModal,
+  closeUploadModal,
+  handleFileSelect,
+  processRotaPhoto,
+  openSettingsModal,
+  closeSettingsModal,
+  saveApiKeySetting,
+  clearApiKeySetting,
+  exportBackupJson,
+  importBackupJson
+});
+</script>
+</body>
+</html>
