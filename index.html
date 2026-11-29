@@ -463,6 +463,16 @@ function escapeHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
+function formatWeekLabel(rawName) {
+  const cleaned = String(rawName ?? "").trim().replace(/\s+/g, " ");
+  if (!cleaned) return "Week";
+  const weekMatch = cleaned.match(/^week\s*#?\s*(\d+)$/i);
+  if (weekMatch) {
+    return `Week ${parseInt(weekMatch[1], 10)}`;
+  }
+  return cleaned.replace(/\bWEEK\b/g, "Week");
+}
+
 function getWeekYear(weekObj) {
   if (weekObj?.startDate && /^\d{4}-\d{2}-\d{2}$/.test(weekObj.startDate)) {
     return parseInt(weekObj.startDate.slice(0, 4), 10);
@@ -493,6 +503,7 @@ function normalizeAndSortWeeks(rawWeeks) {
   const list = Array.isArray(rawWeeks) && rawWeeks.length > 0 ? rawWeeks : [];
   const normalized = list.map((w) => ({
     ...w,
+    name: formatWeekLabel(w.name),
     startDate: inferStartDate(w)
   }));
   normalized.sort((a, b) => a.startDate.localeCompare(b.startDate));
@@ -711,8 +722,9 @@ function renderTabs() {
     items.forEach(({ w, idx }) => {
       const opt = document.createElement("option");
       opt.value = String(idx);
+      const label = formatWeekLabel(w.name);
       const firstDate = w.days?.[0]?.date || "";
-      opt.textContent = firstDate ? `${w.name} (${firstDate})` : w.name;
+      opt.textContent = firstDate ? `${label} (${firstDate})` : label;
       if (idx === activeIdx) opt.selected = true;
       group.appendChild(opt);
     });
@@ -830,7 +842,7 @@ function stepWeek(delta) {
 function openDeleteWeekModal() {
   if (!weeks.length) return;
   const current = weeks[activeIdx];
-  document.getElementById("deleteWeekName").textContent = `${current.name} (${current.days?.[0]?.date || ""})`;
+  document.getElementById("deleteWeekName").textContent = `${formatWeekLabel(current.name)} (${current.days?.[0]?.date || ""})`;
   document.getElementById("deleteWeekModal").classList.remove("hidden");
 }
 
@@ -1016,7 +1028,7 @@ async function processRotaPhoto() {
 
   const prompt = `Extract the weekly store rota schedule from this image into structured JSON.
 Rules:
-- "name": Week label shown on the rota (e.g. "Week 37").
+- "name": Week label in title case "Week <number>" (e.g. "Week 37", never "WEEK 37").
 - "startDate": Monday's exact ISO date in YYYY-MM-DD format (infer the year if not shown, defaulting to ${new Date().getFullYear()}).
 - "days": Array of days from Monday to Sunday. Each day has:
   - "day": Full English weekday name ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday").
@@ -1095,10 +1107,11 @@ Rules:
     const data = await response.json();
     const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
     const parsedWeek = JSON.parse(rawText);
+    parsedWeek.name = formatWeekLabel(parsedWeek.name);
     parsedWeek.startDate = inferStartDate(parsedWeek);
 
     const existingIdx = weeks.findIndex(
-      (w) => w.startDate === parsedWeek.startDate || (w.name.toLowerCase() === parsedWeek.name.toLowerCase() && getWeekYear(w) === getWeekYear(parsedWeek))
+      (w) => w.startDate === parsedWeek.startDate || (formatWeekLabel(w.name).toLowerCase() === parsedWeek.name.toLowerCase() && getWeekYear(w) === getWeekYear(parsedWeek))
     );
     if (existingIdx !== -1) {
       weeks[existingIdx] = parsedWeek;
