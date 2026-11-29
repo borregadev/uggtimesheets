@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="UGG Timesheet">
+<meta name="apple-mobile-web-app-title" content="UGG Knighstbridge Timesheet">
 <title>UGG Knighstbridge Timesheet</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23059669'/%3E%3Crect x='16' y='20' width='32' height='28' rx='5' fill='none' stroke='%23ffffff' stroke-width='4'/%3E%3Cpath stroke='%23ffffff' stroke-width='4' stroke-linecap='round' d='M24 15v8M40 15v8M16 29h32'/%3E%3C/svg%3E">
 <link id="pwa-apple-touch-icon" rel="apple-touch-icon">
@@ -89,39 +89,55 @@
 
   <!-- Sticky Top Application Header -->
   <header id="appHeader" class="hidden sticky top-0 z-30 bg-white/85 backdrop-blur-xl border-b border-zinc-200/80">
-    <div class="max-w-[1440px] mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-3">
+    <div class="max-w-[1440px] mx-auto px-3 sm:px-6 py-2.5 sm:py-0 sm:h-16 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3">
       <!-- Brand & Sync Status -->
-      <div class="flex items-center gap-2 sm:gap-2.5 flex-shrink-0">
-        <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center flex-shrink-0 shadow-xs">
-          <i class="fa-regular fa-calendar-days text-sm sm:text-base"></i>
+      <div class="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 sm:flex-initial">
+        <div class="w-7 h-7 sm:w-9 sm:h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center flex-shrink-0 shadow-xs">
+          <i class="fa-regular fa-calendar-days text-xs sm:text-base"></i>
         </div>
-        <h1 class="text-sm sm:text-base font-bold text-zinc-950 tracking-tight whitespace-nowrap">UGG Knighstbridge Timesheet</h1>
-        <span id="syncBadge" class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-100 border border-zinc-200/80 text-[11px] font-medium text-zinc-600">
+        <h1 class="text-[13px] sm:text-base font-bold text-zinc-950 tracking-tight truncate">
+          UGG Knighstbridge Timesheet
+        </h1>
+        <span id="syncBadge" class="inline-flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-full bg-zinc-100 border border-zinc-200/80 text-[10px] sm:text-[11px] font-medium text-zinc-600 flex-shrink-0">
           <span id="syncDot" class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
           <span id="syncText">Cloud</span>
         </span>
       </div>
 
-      <!-- Right Controls: Week Dropdown, + Photo, Settings, Lock -->
-      <div class="flex items-center gap-1.5 sm:gap-2.5 flex-shrink-0">
-        <div class="inline-flex items-center bg-white border border-zinc-200/90 rounded-xl shadow-2xs p-0.5">
+      <!-- Mobile Top-Right Quick Actions (Settings & Lock) -->
+      <div class="flex sm:hidden items-center bg-zinc-100/90 p-0.5 rounded-xl border border-zinc-200/80 gap-0.5 flex-shrink-0">
+        <button type="button" onclick="openSettingsModal()" aria-label="Settings"
+          class="w-7 h-7 rounded-lg text-xs font-semibold text-zinc-600 hover:text-zinc-950 hover:bg-white transition inline-flex items-center justify-center"
+          title="Settings">
+          <i class="fa-solid fa-gear text-xs"></i>
+        </button>
+        <button type="button" onclick="handleSignOut()" aria-label="Lock timesheet"
+          class="w-7 h-7 rounded-lg text-xs font-semibold text-zinc-600 hover:text-zinc-950 hover:bg-white transition inline-flex items-center justify-center"
+          title="Lock timesheet">
+          <i class="fa-solid fa-lock text-xs"></i>
+        </button>
+      </div>
+
+      <!-- Week Dropdown + Photo + Desktop Actions -->
+      <div class="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2.5">
+        <div class="flex-1 sm:flex-initial min-w-0 inline-flex items-center bg-white border border-zinc-200/90 rounded-xl shadow-2xs p-0.5">
           <button type="button" id="prevWeekBtn" onclick="stepWeek(-1)" aria-label="Previous week"
-            class="w-7 h-8 rounded-lg text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition">
+            class="w-7 h-8 rounded-lg text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center flex-shrink-0 transition">
             <i class="fa-solid fa-chevron-left text-[10px]"></i>
           </button>
-          <div class="relative">
+          <div class="relative flex-1 sm:flex-initial min-w-0">
             <select id="weekSelect" aria-label="Select week" onchange="switchTab(Number(this.value))"
-              class="appearance-none bg-transparent text-zinc-900 text-xs sm:text-sm font-semibold pl-2 pr-6 h-8 focus:outline-none cursor-pointer">
+              class="w-full appearance-none bg-transparent text-zinc-900 text-xs sm:text-sm font-semibold pl-2 pr-6 h-8 truncate focus:outline-none cursor-pointer">
             </select>
             <i class="fa-solid fa-chevron-down text-[9px] text-zinc-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2"></i>
           </div>
           <button type="button" id="nextWeekBtn" onclick="stepWeek(1)" aria-label="Next week"
-            class="w-7 h-8 rounded-lg text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition">
+            class="w-7 h-8 rounded-lg text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center flex-shrink-0 transition">
             <i class="fa-solid fa-chevron-right text-[10px]"></i>
           </button>
-          <div class="w-px h-4 bg-zinc-200 mx-0.5"></div>
+          <div class="w-px h-4 bg-zinc-200 mx-0.5 flex-shrink-0"></div>
           <button type="button" id="deleteWeekBtn" onclick="openDeleteWeekModal()" aria-label="Delete selected week"
-            class="w-7 h-8 rounded-lg text-zinc-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition"
+            class="w-7 h-8 rounded-lg text-zinc-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center flex-shrink-0 transition"
             title="Delete week">
             <i class="fa-regular fa-trash-can text-[11px]"></i>
           </button>
@@ -133,15 +149,15 @@
           <span>+ Photo</span>
         </button>
 
-        <div class="inline-flex items-center bg-zinc-100/90 p-1 rounded-xl border border-zinc-200/80 gap-0.5 flex-shrink-0">
+        <div class="hidden sm:inline-flex items-center bg-zinc-100/90 p-1 rounded-xl border border-zinc-200/80 gap-0.5 flex-shrink-0">
           <button type="button" onclick="openSettingsModal()" aria-label="Settings"
-            class="w-7 sm:w-auto sm:px-3 h-7 rounded-lg text-xs font-semibold text-zinc-600 hover:text-zinc-950 hover:bg-white transition inline-flex items-center justify-center gap-1.5"
+            class="px-3 h-7 rounded-lg text-xs font-semibold text-zinc-600 hover:text-zinc-950 hover:bg-white transition inline-flex items-center justify-center gap-1.5"
             title="Settings">
             <i class="fa-solid fa-gear text-xs"></i>
-            <span class="hidden sm:inline">Settings</span>
+            <span>Settings</span>
           </button>
           <button type="button" onclick="handleSignOut()" aria-label="Lock timesheet"
-            class="w-7 sm:w-auto sm:px-2.5 h-7 rounded-lg text-xs font-semibold text-zinc-600 hover:text-zinc-950 hover:bg-white transition inline-flex items-center justify-center gap-1.5"
+            class="px-2.5 h-7 rounded-lg text-xs font-semibold text-zinc-600 hover:text-zinc-950 hover:bg-white transition inline-flex items-center justify-center gap-1.5"
             title="Lock timesheet">
             <i class="fa-solid fa-lock text-xs"></i>
             <span class="hidden md:inline">Lock</span>
@@ -602,6 +618,7 @@ function getUserWeeksDocRef(uid) {
 function subscribeToUserWeeks(uid) {
   setSyncIndicator("syncing", "Syncing...");
   const docRef = getUserWeeksDocRef(uid);
+  let isFirstLoginHydration = true;
 
   unsubscribeWeeks = onSnapshot(docRef, async (snap) => {
     if (snap.exists()) {
@@ -609,18 +626,25 @@ function subscribeToUserWeeks(uid) {
       if (Array.isArray(data.weeks)) {
         const currentStartDate = weeks[activeIdx]?.startDate;
         weeks = normalizeAndSortWeeks(data.weeks);
-        const restoredIdx = currentStartDate ? weeks.findIndex((w) => w.startDate === currentStartDate) : -1;
-        activeIdx = restoredIdx !== -1 ? restoredIdx : Math.min(findDefaultWeekIndex(), Math.max(0, weeks.length - 1));
+        if (isFirstLoginHydration) {
+          activeIdx = Math.min(findDefaultWeekIndex(), Math.max(0, weeks.length - 1));
+          isFirstLoginHydration = false;
+        } else {
+          const restoredIdx = currentStartDate ? weeks.findIndex((w) => w.startDate === currentStartDate) : -1;
+          activeIdx = restoredIdx !== -1 ? restoredIdx : Math.min(findDefaultWeekIndex(), Math.max(0, weeks.length - 1));
+        }
       }
       if (typeof data.geminiApiKey === "string" && data.geminiApiKey.trim()) {
         localStorage.setItem(API_KEY_STORAGE, data.geminiApiKey.trim());
       }
     } else {
+      isFirstLoginHydration = false;
+      activeIdx = Math.min(findDefaultWeekIndex(), Math.max(0, weeks.length - 1));
       await persistWeeksToCloud(weeks);
     }
     setSyncIndicator("synced", "Cloud");
     renderTabs();
-    renderSchedule();
+    renderSchedule(true);
   }, (error) => {
     console.error("Firestore sync error:", error);
     setSyncIndicator("error", "Sync Error");
@@ -709,7 +733,7 @@ function isTodayDate(dateStr, yearNum) {
   return now.getFullYear() === yearNum && now.getMonth() === monIdx && now.getDate() === dayNum;
 }
 
-function renderSchedule() {
+function renderSchedule(scrollToToday = false) {
   const container = document.getElementById("schedule");
   if (!container) return;
 
@@ -783,10 +807,10 @@ function renderSchedule() {
     `;
   }).join("");
 
-  if (todayCardId && window.innerWidth < 768) {
+  if (todayCardId && (scrollToToday || window.innerWidth < 768)) {
     setTimeout(() => {
-      document.getElementById(todayCardId)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }, 100);
+      document.getElementById(todayCardId)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 120);
   }
 }
 
@@ -794,7 +818,7 @@ function switchTab(idx) {
   if (idx >= 0 && idx < weeks.length) {
     activeIdx = idx;
     renderTabs();
-    renderSchedule();
+    renderSchedule(false);
   }
 }
 
@@ -1157,7 +1181,7 @@ function setupPwaSupport() {
 
     const manifestObj = {
       name: "UGG Knighstbridge Timesheet",
-      short_name: "UGG Timesheet",
+      short_name: "UGG Knighstbridge Timesheet",
       description: "Weekly store shift rota and schedule for UGG Knightsbridge.",
       start_url: startUrl,
       display: "standalone",
