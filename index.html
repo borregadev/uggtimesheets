@@ -4,8 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#059669">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="UGG Timesheet">
 <title>UGG Knighstbridge Timesheet</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23059669'/%3E%3Crect x='16' y='20' width='32' height='28' rx='5' fill='none' stroke='%23ffffff' stroke-width='4'/%3E%3Cpath stroke='%23ffffff' stroke-width='4' stroke-linecap='round' d='M24 15v8M40 15v8M16 29h32'/%3E%3C/svg%3E">
+<link id="pwa-apple-touch-icon" rel="apple-touch-icon">
+<link id="pwa-manifest-link" rel="manifest">
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -96,7 +102,7 @@
         </span>
       </div>
 
-      <!-- Right Controls: Week Dropdown, + Photo, Settings, Sign Out -->
+      <!-- Right Controls: Week Dropdown, + Photo, Settings, Lock -->
       <div class="flex items-center gap-1.5 sm:gap-2.5 flex-shrink-0">
         <div class="inline-flex items-center bg-white border border-zinc-200/90 rounded-xl shadow-2xs p-0.5">
           <button type="button" id="prevWeekBtn" onclick="stepWeek(-1)" aria-label="Previous week"
@@ -134,11 +140,11 @@
             <i class="fa-solid fa-gear text-xs"></i>
             <span class="hidden sm:inline">Settings</span>
           </button>
-          <button type="button" onclick="handleSignOut()" aria-label="Sign out"
-            class="w-7 sm:w-auto sm:px-2.5 h-7 rounded-lg text-xs font-semibold text-zinc-500 hover:text-rose-600 hover:bg-white transition inline-flex items-center justify-center gap-1.5"
-            title="Sign out">
-            <i class="fa-solid fa-right-from-bracket text-xs"></i>
-            <span class="hidden md:inline">Sign out</span>
+          <button type="button" onclick="handleSignOut()" aria-label="Lock timesheet"
+            class="w-7 sm:w-auto sm:px-2.5 h-7 rounded-lg text-xs font-semibold text-zinc-500 hover:text-emerald-700 hover:bg-white transition inline-flex items-center justify-center gap-1.5"
+            title="Lock timesheet">
+            <i class="fa-solid fa-lock text-xs"></i>
+            <span class="hidden md:inline">Lock</span>
           </button>
         </div>
       </div>
@@ -244,6 +250,17 @@
               <input type="file" id="restoreBackupInput" accept=".json,application/json" hidden onchange="importBackupJson(this)">
             </label>
           </div>
+        </div>
+
+        <div id="mobileInstallSection" class="hidden pt-4 border-t border-zinc-100 space-y-2.5">
+          <span class="block text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">
+            Mobile App
+          </span>
+          <button type="button" id="installAppBtn" onclick="installPwaApp()"
+            class="w-full inline-flex items-center justify-center gap-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold px-4 py-2.5 rounded-xl border border-emerald-200/80 text-xs transition">
+            <i class="fa-solid fa-download text-xs"></i>
+            <span>Install App</span>
+          </button>
         </div>
 
         <div id="settingsStatus" class="text-xs font-medium text-emerald-600 min-h-[18px]"></div>
@@ -426,6 +443,20 @@ const DEFAULT_WEEKS = [
 
 const MONTHS = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
 
+function getLocalTodayIso() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function getDayIsoDate(weekStartIso, dayIndex) {
+  const base = new Date(`${weekStartIso}T00:00:00Z`);
+  base.setUTCDate(base.getUTCDate() + dayIndex);
+  return base.toISOString().slice(0, 10);
+}
+
 function inferStartDate(wk) {
   if (wk.startDate && /^\d{4}-\d{2}-\d{2}$/.test(wk.startDate)) return wk.startDate;
   const firstDay = wk.days && wk.days[0] && wk.days[0].date ? wk.days[0].date : "";
@@ -453,7 +484,7 @@ function sortWeeksChronologically(list) {
 
 function findDefaultWeekIndex(list) {
   if (!list.length) return 0;
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = getLocalTodayIso();
   for (let i = 0; i < list.length; i++) {
     const start = new Date(list[i].startDate + "T00:00:00Z");
     const end = new Date(start.getTime() + 6 * 86400000);
@@ -629,15 +660,22 @@ function render() {
   }
 
   const week = WEEKS[activeTab] || WEEKS[0];
+  const weekStartIso = inferStartDate(week);
+  const todayIso = getLocalTodayIso();
 
-  week.days.forEach((day) => {
+  week.days.forEach((day, idx) => {
+    const dayIso = getDayIsoDate(weekStartIso, idx);
+    const isToday = dayIso === todayIso;
+
     const card = document.createElement("div");
-    card.className = "bg-white rounded-3xl border border-zinc-200/85 shadow-soft p-5 flex flex-col gap-3.5";
+    card.className = isToday
+      ? "bg-emerald-50/45 rounded-3xl border-2 border-emerald-500 ring-4 ring-emerald-500/10 shadow-soft p-5 flex flex-col gap-3.5 transition"
+      : "bg-white rounded-3xl border border-zinc-200/85 shadow-soft p-5 flex flex-col gap-3.5 transition";
 
     let bodyHtml = "";
     if (!day.slots || day.slots.length === 0) {
       bodyHtml = `
-        <div class="rounded-2xl bg-zinc-50/70 border border-dashed border-zinc-200/80 py-6 text-center text-xs font-medium text-zinc-400">
+        <div class="rounded-2xl ${isToday ? "bg-white/80 border-emerald-200/80" : "bg-zinc-50/70 border-zinc-200/80"} border border-dashed py-6 text-center text-xs font-medium text-zinc-400">
           No shifts scheduled
         </div>
       `;
@@ -649,7 +687,7 @@ function render() {
           : "bg-emerald-600 text-white border-emerald-700";
 
         return `
-          <div class="rounded-2xl bg-zinc-50/90 border border-zinc-200/70 p-3 space-y-2">
+          <div class="rounded-2xl ${isToday ? "bg-white/95 border-emerald-200/80" : "bg-zinc-50/90 border-zinc-200/70"} border p-3 space-y-2">
             <div class="flex items-center justify-between gap-2">
               <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg border text-[11px] font-semibold tracking-tight ${pillClass}">
                 ${slot.time}
@@ -669,13 +707,22 @@ function render() {
     }
 
     card.innerHTML = `
-      <div class="flex items-baseline justify-between gap-2 pb-3 border-b border-zinc-100">
-        <span class="text-sm font-bold text-zinc-950 tracking-tight">${day.name}</span>
-        <span class="text-xs font-medium text-zinc-400">${day.date}</span>
+      <div class="flex items-center justify-between gap-2 pb-3 border-b ${isToday ? "border-emerald-200/75" : "border-zinc-100"}">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="text-sm font-bold ${isToday ? "text-emerald-950" : "text-zinc-950"} tracking-tight truncate">${day.name}</span>
+          ${isToday ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-semibold tracking-wide uppercase shadow-2xs"><span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>Today</span>` : ""}
+        </div>
+        <span class="text-xs font-semibold ${isToday ? "text-emerald-700" : "text-zinc-400"} flex-shrink-0">${day.date}</span>
       </div>
       <div class="space-y-2.5">${bodyHtml}</div>
     `;
     container.appendChild(card);
+
+    if (isToday) {
+      requestAnimationFrame(() => {
+        card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
+    }
   });
 }
 
@@ -772,7 +819,7 @@ function exportBackupJson() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `ugg-knightsbridge-timesheet-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `ugg-knightsbridge-timesheet-${getLocalTodayIso()}.json`;
   a.click();
   URL.revokeObjectURL(url);
   document.getElementById("settingsStatus").textContent = "Backup JSON downloaded.";
@@ -794,7 +841,7 @@ function importBackupJson(input) {
         localStorage.setItem("ugg_gemini_api_key", geminiApiKeyCache);
         document.getElementById("apiKeyInput").value = geminiApiKeyCache;
       }
-      activeTab = 0;
+      activeTab = findDefaultWeekIndex(WEEKS);
       initDropdown();
       render();
       await saveWeeks();
@@ -1023,8 +1070,138 @@ Object.assign(window, {
   saveApiKeySetting,
   clearApiKeySetting,
   exportBackupJson,
-  importBackupJson
+  importBackupJson,
+  installPwaApp
 });
+
+// =========================================================================
+// PROGRESSIVE WEB APP (PWA) MANIFEST, ICONS & INSTALL PROMPT
+// =========================================================================
+let deferredInstallPrompt = null;
+
+function setupPwaSupport() {
+  try {
+    const createCalendarPngDataUrl = (size) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return "";
+
+      const r = size * 0.22;
+      ctx.fillStyle = "#059669";
+      ctx.beginPath();
+      ctx.roundRect(0, 0, size, size, r);
+      ctx.fill();
+
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = size * 0.062;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      const x = size * 0.25;
+      const y = size * 0.31;
+      const w = size * 0.5;
+      const h = size * 0.44;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, size * 0.08);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(size * 0.375, size * 0.23);
+      ctx.lineTo(size * 0.375, size * 0.36);
+      ctx.moveTo(size * 0.625, size * 0.23);
+      ctx.lineTo(size * 0.625, size * 0.36);
+      ctx.moveTo(x, size * 0.45);
+      ctx.lineTo(x + w, size * 0.45);
+      ctx.stroke();
+
+      return canvas.toDataURL("image/png");
+    };
+
+    const icon192 = createCalendarPngDataUrl(192);
+    const icon512 = createCalendarPngDataUrl(512);
+
+    const appleIconLink = document.getElementById("pwa-apple-touch-icon");
+    if (appleIconLink && icon192) {
+      appleIconLink.href = icon192;
+    }
+
+    const startUrl = window.location.protocol.startsWith("http")
+      ? window.location.href
+      : "./";
+
+    const manifestObj = {
+      name: "UGG Knighstbridge Timesheet",
+      short_name: "UGG Timesheet",
+      description: "Weekly store shift schedule and rota visualizer for UGG Knightsbridge.",
+      start_url: startUrl,
+      display: "standalone",
+      background_color: "#F4F5F7",
+      theme_color: "#059669",
+      orientation: "any",
+      icons: [
+        ...(icon192 ? [{ src: icon192, sizes: "192x192", type: "image/png", purpose: "any maskable" }] : []),
+        ...(icon512 ? [{ src: icon512, sizes: "512x512", type: "image/png", purpose: "any maskable" }] : [])
+      ]
+    };
+
+    const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: "application/manifest+json" });
+    const manifestLink = document.getElementById("pwa-manifest-link");
+    if (manifestLink) {
+      manifestLink.href = URL.createObjectURL(manifestBlob);
+    }
+
+    if ("serviceWorker" in navigator && window.location.protocol === "https:") {
+      const swCode = `
+        const CACHE_NAME = "ugg-timesheet-pwa-v1";
+        self.addEventListener("install", () => self.skipWaiting());
+        self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+        self.addEventListener("fetch", (e) => {
+          if (e.request.method !== "GET") return;
+          e.respondWith(
+            fetch(e.request)
+              .then((res) => {
+                const copy = res.clone();
+                caches.open(CACHE_NAME).then((c) => c.put(e.request, copy)).catch(() => {});
+                return res;
+              })
+              .catch(() => caches.match(e.request))
+          );
+        });
+      `;
+      const swBlob = new Blob([swCode], { type: "application/javascript" });
+      navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+    }
+  } catch (err) {
+    console.warn("PWA setup skipped:", err);
+  }
+}
+
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  document.getElementById("mobileInstallSection")?.classList.remove("hidden");
+});
+
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  document.getElementById("mobileInstallSection")?.classList.add("hidden");
+  const statusEl = document.getElementById("settingsStatus");
+  if (statusEl) statusEl.textContent = "App installed!";
+});
+
+async function installPwaApp() {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  const choice = await deferredInstallPrompt.userChoice;
+  if (choice?.outcome === "accepted") {
+    deferredInstallPrompt = null;
+    document.getElementById("mobileInstallSection")?.classList.add("hidden");
+  }
+}
+
+setupPwaSupport();
 </script>
 </body>
 </html>
