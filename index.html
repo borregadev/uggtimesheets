@@ -174,13 +174,16 @@
 
   <!-- Upload Rota Photo Modal -->
   <div id="uploadModal" class="hidden fixed inset-0 bg-zinc-950/40 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
-    <div class="bg-white rounded-t-3xl sm:rounded-3xl shadow-float border border-zinc-200 w-full max-w-md overflow-hidden p-6">
-      <div class="flex items-center justify-between pb-4 border-b border-zinc-100">
+    <div class="bg-white rounded-t-3xl sm:rounded-3xl shadow-float border border-zinc-200 w-full max-w-lg min-h-[320px] max-h-[92vh] flex flex-col overflow-hidden p-6">
+      <div class="flex items-center justify-between pb-4 border-b border-zinc-100 flex-shrink-0">
         <div class="flex items-center gap-2.5">
           <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
             <i class="fa-solid fa-camera"></i>
           </div>
-          <h2 class="font-semibold text-zinc-950 text-[15px] tracking-tight">Upload Rota Photo</h2>
+          <div>
+            <h2 class="font-semibold text-zinc-950 text-[15px] tracking-tight">Upload Rota Photo</h2>
+            <p class="text-[11px] text-zinc-500">Select a rota photo to extract and save shifts</p>
+          </div>
         </div>
         <button type="button" onclick="closeUploadModal()"
           class="text-zinc-400 hover:text-zinc-800 rounded-xl hover:bg-zinc-100 transition w-8 h-8 flex items-center justify-center">
@@ -188,6 +191,7 @@
         </button>
       </div>
 
+      <!-- Select Image & Direct Scan -->
       <div class="mt-5 space-y-4">
         <label id="fileLabel"
           class="flex flex-col items-center justify-center gap-2 bg-zinc-50 hover:bg-emerald-50/50 border-2 border-dashed border-zinc-200 hover:border-emerald-400 rounded-2xl p-6 text-center cursor-pointer transition">
@@ -195,11 +199,11 @@
             <i class="fa-solid fa-image text-sm"></i>
           </div>
           <span id="fileNameText" class="text-xs font-semibold text-zinc-800">Choose or Take Rota Photo</span>
-          <span class="text-[11px] text-zinc-400">PNG, JPG or HEIC</span>
+          <span class="text-[11px] text-zinc-400">Clear straight-on photo of the weekly rota grid</span>
           <input type="file" id="rotaFileInput" accept="image/*" hidden onchange="handleFileSelect(this)">
         </label>
 
-        <div id="uploadStatus" class="text-xs font-medium text-zinc-500 min-h-[18px]"></div>
+        <div id="uploadStatus" class="text-xs font-medium text-zinc-500 min-h-[20px] flex items-center gap-2"></div>
 
         <div class="flex items-center justify-end gap-2 pt-3 border-t border-zinc-100">
           <button type="button" onclick="closeUploadModal()"
@@ -207,8 +211,8 @@
             Cancel
           </button>
           <button type="button" id="processBtn" onclick="processRotaPhoto()"
-            class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-semibold transition shadow-2xs">
-            Extract Shifts
+            class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-semibold transition shadow-2xs inline-flex items-center gap-2">
+            <span>Scan & Save Rota</span>
           </button>
         </div>
       </div>
@@ -489,8 +493,22 @@ function inferStartDate(weekObj, fallbackYear = new Date().getFullYear()) {
   if (match) {
     const dayNum = parseInt(match[1], 10);
     const monIdx = MONTH_MAP[match[2].toLowerCase()];
-    const yr = match[3] ? parseInt(match[3], 10) : fallbackYear;
     if (monIdx !== undefined && !isNaN(dayNum)) {
+      let yr = match[3] ? parseInt(match[3], 10) : fallbackYear;
+      if (!match[3]) {
+        // Pick the year (current, previous, or next) closest to today when year is omitted
+        const now = new Date();
+        let bestYear = yr;
+        let smallestDiff = Infinity;
+        for (const candidateYr of [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1]) {
+          const diff = Math.abs(new Date(candidateYr, monIdx, dayNum) - now);
+          if (diff < smallestDiff) {
+            smallestDiff = diff;
+            bestYear = candidateYr;
+          }
+        }
+        yr = bestYear;
+      }
       const mm = String(monIdx + 1).padStart(2, "0");
       const dd = String(dayNum).padStart(2, "0");
       return `${yr}-${mm}-${dd}`;
@@ -735,14 +753,49 @@ function renderTabs() {
   if (nextBtn) nextBtn.disabled = activeIdx >= weeks.length - 1;
 }
 
-function isTodayDate(dateStr, yearNum) {
-  const match = String(dateStr || "").trim().match(/^(\d{1,2})\s+([A-Za-z]+)/);
-  if (!match) return false;
-  const dayNum = parseInt(match[1], 10);
-  const monIdx = MONTH_MAP[match[2].toLowerCase()];
-  if (monIdx === undefined || isNaN(dayNum)) return false;
+function parseCardMonthDay(dateStr) {
+  const s = String(dateStr || "").trim();
+  // Match "30 Nov" or "30 November"
+  let m = s.match(/^(\d{1,2})\s+([A-Za-z]+)/);
+  if (m && MONTH_MAP[m[2].toLowerCase()] !== undefined) {
+    return { day: parseInt(m[1], 10), month: MONTH_MAP[m[2].toLowerCase()] };
+  }
+  // Match "Nov 30"
+  m = s.match(/^([A-Za-z]+)\s+(\d{1,2})/);
+  if (m && MONTH_MAP[m[1].toLowerCase()] !== undefined) {
+    return { day: parseInt(m[2], 10), month: MONTH_MAP[m[1].toLowerCase()] };
+  }
+  // Match "30/11" or "30-11"
+  m = s.match(/^(\d{1,2})[\/\-](\d{1,2})/);
+  if (m) {
+    return { day: parseInt(m[1], 10), month: parseInt(m[2], 10) - 1 };
+  }
+  return null;
+}
+
+function isTodayCard(dayObj, dayIdx, weekStartDate) {
   const now = new Date();
-  return now.getFullYear() === yearNum && now.getMonth() === monIdx && now.getDate() === dayNum;
+  const nowY = now.getFullYear();
+  const nowM = now.getMonth();
+  const nowD = now.getDate();
+
+  // 1. Check exact calendar date derived from week startDate + dayIdx (handles year rollovers cleanly)
+  if (weekStartDate && /^\d{4}-\d{2}-\d{2}$/.test(weekStartDate)) {
+    const [y, m, d] = weekStartDate.split("-").map(Number);
+    const cardDate = new Date(y, m - 1, d + dayIdx);
+    if (cardDate.getFullYear() === nowY && cardDate.getMonth() === nowM && cardDate.getDate() === nowD) {
+      return true;
+    }
+  }
+
+  // 2. Fallback check against the card's printed day/month label
+  const parsed = parseCardMonthDay(dayObj?.date);
+  if (parsed && parsed.month === nowM && parsed.day === nowD) {
+    const startYear = weekStartDate ? parseInt(weekStartDate.slice(0, 4), 10) : nowY;
+    if (Math.abs(startYear - nowY) <= 1) return true;
+  }
+
+  return false;
 }
 
 function renderSchedule(scrollToToday = false) {
@@ -763,12 +816,11 @@ function renderSchedule(scrollToToday = false) {
   }
 
   const currentWeek = weeks[activeIdx] || weeks[0];
-  const weekYear = getWeekYear(currentWeek);
   const days = Array.isArray(currentWeek.days) ? currentWeek.days : [];
   let todayCardId = null;
 
   container.innerHTML = days.map((dayObj, dIdx) => {
-    const isToday = isTodayDate(dayObj.date, weekYear);
+    const isToday = isTodayCard(dayObj, dIdx, currentWeek.startDate);
     const cardId = `day-card-${dIdx}`;
     if (isToday) todayCardId = cardId;
 
@@ -810,7 +862,14 @@ function renderSchedule(scrollToToday = false) {
             <h2 class="text-sm font-bold text-zinc-950 tracking-tight">${escapeHtml(dayObj.day)}</h2>
             ${isToday ? `<span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold uppercase tracking-wider">Today</span>` : ""}
           </div>
-          <span class="text-xs font-semibold ${isToday ? "text-emerald-700" : "text-zinc-400"}">${escapeHtml(dayObj.date)}</span>
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-semibold ${isToday ? "text-emerald-700" : "text-zinc-400"}">${escapeHtml(dayObj.date)}</span>
+            <button type="button" onclick="openEditDayModal(${dIdx})" aria-label="Edit ${escapeHtml(dayObj.day)} shifts"
+              class="w-6 h-6 rounded-lg text-zinc-400 hover:text-zinc-800 hover:bg-zinc-100 flex items-center justify-center transition"
+              title="Edit shifts">
+              <i class="fa-solid fa-pen text-[10px]"></i>
+            </button>
+          </div>
         </div>
         <div class="space-y-3">
           ${shiftsHtml || `<p class="text-xs text-zinc-400 py-2">No shifts scheduled</p>`}
@@ -959,7 +1018,7 @@ function openUploadModal() {
   if (fileInput) fileInput.value = "";
   if (nameText) nameText.textContent = "Choose or Take Rota Photo";
   if (statusEl) {
-    statusEl.className = "text-xs font-medium text-zinc-500 min-h-[18px]";
+    statusEl.className = "text-xs font-medium text-zinc-500 min-h-[20px] flex items-center gap-2";
     statusEl.textContent = "";
   }
   document.getElementById("uploadModal").classList.remove("hidden");
@@ -975,35 +1034,117 @@ function handleFileSelect(inputEl) {
   const statusEl = document.getElementById("uploadStatus");
   if (!file) return;
 
-  selectedMimeType = file.type || "image/jpeg";
   if (nameText) nameText.textContent = file.name;
   if (statusEl) {
-    statusEl.className = "text-xs font-medium text-zinc-500 min-h-[18px]";
-    statusEl.textContent = "Image ready to extract.";
+    statusEl.className = "text-xs font-medium text-zinc-500 min-h-[20px] flex items-center gap-2";
+    statusEl.textContent = "Preparing high-clarity image...";
   }
 
   const reader = new FileReader();
   reader.onload = (e) => {
-    const dataUrl = String(e.target?.result || "");
-    selectedBase64 = dataUrl.includes(",") ? dataUrl.split(",")[1] : dataUrl;
+    const rawDataUrl = String(e.target?.result || "");
+    const img = new Image();
+    img.onload = () => {
+      const maxDim = 2400;
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        if (width > height) {
+          height = Math.round((height * maxDim) / width);
+          width = maxDim;
+        } else {
+          width = Math.round((width * maxDim) / height);
+          height = maxDim;
+        }
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.drawImage(img, 0, 0, width, height);
+        const compressedUrl = canvas.toDataURL("image/jpeg", 0.92);
+        selectedMimeType = "image/jpeg";
+        selectedBase64 = compressedUrl.split(",")[1];
+      } else {
+        selectedMimeType = file.type || "image/jpeg";
+        selectedBase64 = rawDataUrl.includes(",") ? rawDataUrl.split(",")[1] : rawDataUrl;
+      }
+      if (statusEl) {
+        statusEl.textContent = "Photo ready.";
+      }
+    };
+    img.onerror = () => {
+      selectedMimeType = file.type || "image/jpeg";
+      selectedBase64 = rawDataUrl.includes(",") ? rawDataUrl.split(",")[1] : rawDataUrl;
+      if (statusEl) statusEl.textContent = "Photo ready.";
+    };
+    img.src = rawDataUrl;
   };
   reader.readAsDataURL(file);
 }
 
-async function fetchWithRetry(url, options, maxRetries = 2) {
+async function fetchWithRetry(url, options, maxRetries = 1, timeoutMs = 45000) {
   let attempt = 0;
   while (attempt <= maxRetries) {
-    const res = await fetch(url, options);
-    if (res.ok) return res;
-    if (res.status === 429 || res.status >= 500) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { ...options, signal: controller.signal });
+      clearTimeout(timer);
+      if (res.ok) return res;
+      if (res.status === 429 || res.status >= 500) {
+        await new Promise((r) => setTimeout(r, 800 * Math.pow(2, attempt)));
+        attempt++;
+        continue;
+      }
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error(errBody?.error?.message || `HTTP ${res.status}`);
+    } catch (err) {
+      clearTimeout(timer);
+      if (err.name === "AbortError") {
+        throw new Error("Scan timed out. Please try again.");
+      }
+      if (attempt >= maxRetries) throw err;
       await new Promise((r) => setTimeout(r, 800 * Math.pow(2, attempt)));
       attempt++;
-      continue;
     }
-    const errBody = await res.json().catch(() => ({}));
-    throw new Error(errBody?.error?.message || `HTTP ${res.status}`);
   }
-  throw new Error("Request timed out after retries.");
+  throw new Error("Request failed after retries.");
+}
+
+function normalizeShiftRange(raw) {
+  const str = String(raw || "").trim();
+  if (!str) return "OFF";
+  if (/^(off|hol|holiday|leave|sick|rest|x|-|—|–|n\/a|none|al|day\s*off)$/i.test(str)) return "OFF";
+  const isOffice = /office/i.test(str);
+  const cleaned = str.replace(/\(office\)/gi, "").replace(/\boffice\b/gi, "").trim();
+
+  // Require an explicit range separator (-, –, —, or "to") between start and end times
+  const timeMatch = cleaned.match(
+    /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:[-–—]|\bto\b)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/i
+  );
+  if (timeMatch) {
+    let h1 = parseInt(timeMatch[1], 10);
+    const m1 = (timeMatch[2] || "00").padStart(2, "0");
+    const mer1 = (timeMatch[3] || "").toLowerCase();
+
+    let h2 = parseInt(timeMatch[4], 10);
+    const m2 = (timeMatch[5] || "00").padStart(2, "0");
+    const mer2 = (timeMatch[6] || "").toLowerCase();
+
+    if (mer1 === "pm" && h1 < 12) h1 += 12;
+    if (mer1 === "am" && h1 === 12) h1 = 0;
+
+    if (mer2 === "pm" && h2 < 12) h2 += 12;
+    else if (mer2 === "am" && h2 === 12) h2 = 0;
+    else if (!mer2 && h2 <= 10 && h2 < h1) h2 += 12; // e.g. "11:00 - 8:00" -> "11:00 - 20:00"
+
+    const startStr = `${String(h1).padStart(2, "0")}:${m1}`;
+    const endStr = `${String(h2).padStart(2, "0")}:${m2}`;
+    if (startStr === "00:00" && endStr === "00:00") return "OFF";
+    return `${startStr} - ${endStr}${isOffice ? " (Office)" : ""}`;
+  }
+  return str;
 }
 
 async function processRotaPhoto() {
@@ -1012,71 +1153,111 @@ async function processRotaPhoto() {
   const apiKey = (localStorage.getItem(API_KEY_STORAGE) || "").trim();
 
   if (!apiKey) {
-    statusEl.className = "text-xs font-medium text-rose-600 min-h-[18px]";
+    statusEl.className = "text-xs font-medium text-rose-600 min-h-[20px] flex items-center gap-2";
     statusEl.textContent = "Please add your Gemini API Key in Settings first.";
     return;
   }
   if (!selectedBase64) {
-    statusEl.className = "text-xs font-medium text-rose-600 min-h-[18px]";
+    statusEl.className = "text-xs font-medium text-rose-600 min-h-[20px] flex items-center gap-2";
     statusEl.textContent = "Please select a rota photo first.";
     return;
   }
 
   btn.disabled = true;
-  statusEl.className = "text-xs font-medium text-emerald-600 min-h-[18px]";
-  statusEl.textContent = "Extracting shifts with Gemini...";
+  btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin text-xs"></i><span>Scanning...</span>`;
+  statusEl.className = "text-xs font-medium text-emerald-600 min-h-[20px] flex items-center gap-2";
+  statusEl.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i><span>Reading visual timeline bars & saving...</span>`;
 
-  const prompt = `Extract the weekly store rota schedule from this image into structured JSON.
-Rules:
-- "name": Week label in title case "Week <number>" (e.g. "Week 37", never "WEEK 37").
-- "startDate": Monday's exact ISO date in YYYY-MM-DD format (infer the year if not shown, defaulting to ${new Date().getFullYear()}).
-- "days": Array of days from Monday to Sunday. Each day has:
-  - "day": Full English weekday name ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday").
-  - "date": Short date like "7 Dec".
-  - "shifts": Chronologically sorted array of shift blocks, each with:
-    - "time": Shift time range in 24h format "HH:MM - HH:MM" (include "Office" if marked as an office shift).
-    - "staff": Array of first names working that shift.`;
+  const knownRoster = Array.from(
+    new Set(
+      weeks.flatMap((w) =>
+        (w.days || []).flatMap((d) =>
+          (d.shifts || []).flatMap((s) => s.staff || [])
+        )
+      )
+    )
+  ).join(", ");
+
+  const prompt = `Transcribe this weekly retail store rota image into 24-hour shift ranges ("HH:MM - HH:MM") for every employee across Monday through Sunday.
+
+IMPORTANT — HOW THIS ROTA IMAGE IS FORMATTED:
+This rota may be EITHER:
+(A) A **Visual Gantt / Timeline Grid** (where each day has a top hour ruler like 8am, 9am, 10am, 11am, 12pm, 1pm, 2pm, 3pm, 4pm, 5pm, 6pm, 7pm, 8pm, 9pm, a Start Time column like "8:00" or "11:00", and colored horizontal bars spanning across the hour columns), OR
+(B) A **Text Grid** where each day cell directly prints "08:00 - 17:00" or "8-17".
+
+HOW TO CALCULATE START AND FINISH TIMES ACCURATELY:
+1. **If it is a Visual Timeline Grid with colored bars:**
+   - Read the **Start Time** printed in the start-time column for that person on that day (e.g., "8:00" = 08:00, "9:00" = 09:00, "10:00" = 10:00, "11:00" = 11:00, "11:30" = 11:30).
+   - Trace that employee's **colored horizontal bar** across to its **rightmost end edge** and align that right edge straight up to the top hour ruler (8am..9pm) to find the exact **Finish Time** in 24-hour format!
+     * Example: Bar starts at 8:00 (8am column) and ends at the end of the 4pm column / 5pm line -> "08:00 - 17:00" (9-hour shift including 1h break).
+     * Example: Bar starts at 11:00 (11am column) and ends at the 8pm line -> "11:00 - 20:00".
+     * Example: Bar starts at 11:30 and ends at 8:30pm -> "11:30 - 20:30".
+     * Sunday shifts typically run 09:00 - 17:30, 10:00 - 18:00, or 10:30 - 18:30—check the top Sunday hour ruler carefully!
+   - If a bar is colored differently to indicate Office/Admin time (e.g., orange/yellow vs green/blue), append " (Office)" like "09:00 - 18:00 (Office)".
+   - NEVER output "00:00" for a start or finish time.
+2. **Row-by-Row Alignment:**
+   - Go ONE employee row at a time from top to bottom.
+   - Fill all 7 fields ("mon", "tue", "wed", "thu", "fri", "sat", "sun") for each employee.
+   - If an employee has NO bar / blank / OFF / HOL / AL / SICK on a day, output "OFF" for that day.
+   - Ignore bottom total/headcount/hours summary rows.
+3. **Known store staff names for spelling reference:** ${knownRoster || "Cristina, Faisal, Andrea, Tishya, Hussam, Daria, Olla, Kasia, Ana, Sarah, Daniel, Lola, Nour, Sofia, Andrei"}.
+4. **Output fields:**
+   - "name": Week title formatted as "Week <number>" (e.g. "Week 37").
+   - "startDate": Exact Monday ISO date YYYY-MM-DD (use ${new Date().getFullYear()} if year isn't printed).
+   - "dayDates": The 7 dates for "mon", "tue", "wed", "thu", "fri", "sat", "sun" (e.g. "7 Dec").
+   - "staffRows": Every employee with "staffName" and their 24-hour shift range ("HH:MM - HH:MM" or "OFF") for "mon" through "sun".`;
 
   const responseSchema = {
     type: "OBJECT",
     properties: {
       name: { type: "STRING" },
       startDate: { type: "STRING" },
-      days: {
+      dayDates: {
+        type: "OBJECT",
+        properties: {
+          mon: { type: "STRING" },
+          tue: { type: "STRING" },
+          wed: { type: "STRING" },
+          thu: { type: "STRING" },
+          fri: { type: "STRING" },
+          sat: { type: "STRING" },
+          sun: { type: "STRING" }
+        },
+        required: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+      },
+      staffRows: {
         type: "ARRAY",
         items: {
           type: "OBJECT",
           properties: {
-            day: { type: "STRING" },
-            date: { type: "STRING" },
-            shifts: {
-              type: "ARRAY",
-              items: {
-                type: "OBJECT",
-                properties: {
-                  time: { type: "STRING" },
-                  staff: { type: "ARRAY", items: { type: "STRING" } }
-                },
-                required: ["time", "staff"]
-              }
-            }
+            staffName: { type: "STRING" },
+            mon: { type: "STRING" },
+            tue: { type: "STRING" },
+            wed: { type: "STRING" },
+            thu: { type: "STRING" },
+            fri: { type: "STRING" },
+            sat: { type: "STRING" },
+            sun: { type: "STRING" }
           },
-          required: ["day", "date", "shifts"]
+          required: ["staffName", "mon", "tue", "wed", "thu", "fri", "sat", "sun"]
         }
       }
     },
-    required: ["name", "startDate", "days"]
+    required: ["name", "startDate", "dayDates", "staffRows"]
   };
 
   try {
-    const candidateModels = ["gemini-3-flash-preview", "gemini-2.5-flash"];
+    const candidateModels = [
+      { name: "gemini-3-flash-preview", extraConfig: { thinkingConfig: { thinkingBudget: 1024 } } },
+      { name: "gemini-2.5-flash", extraConfig: {} }
+    ];
     let response = null;
     let lastError = null;
 
-    for (const modelName of candidateModels) {
+    for (const modelObj of candidateModels) {
       try {
         response = await fetchWithRetry(
-          `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          `https://generativelanguage.googleapis.com/v1beta/models/${modelObj.name}:generateContent?key=${encodeURIComponent(apiKey)}`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -1088,8 +1269,10 @@ Rules:
                 ]
               }],
               generationConfig: {
+                temperature: 0.0,
                 responseMimeType: "application/json",
-                responseSchema
+                responseSchema,
+                ...modelObj.extraConfig
               }
             })
           }
@@ -1106,35 +1289,166 @@ Rules:
 
     const data = await response.json();
     const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
-    const parsedWeek = JSON.parse(rawText);
-    parsedWeek.name = formatWeekLabel(parsedWeek.name);
-    parsedWeek.startDate = inferStartDate(parsedWeek);
+    const extracted = JSON.parse(rawText);
+
+    const daySpecs = [
+      { key: "mon", label: "Monday" },
+      { key: "tue", label: "Tuesday" },
+      { key: "wed", label: "Wednesday" },
+      { key: "thu", label: "Thursday" },
+      { key: "fri", label: "Friday" },
+      { key: "sat", label: "Saturday" },
+      { key: "sun", label: "Sunday" }
+    ];
+
+    const days = daySpecs.map(({ key, label }) => {
+      const shiftBuckets = new Map();
+      (extracted.staffRows || []).forEach((row) => {
+        const person = String(row.staffName || "").trim();
+        if (!person || /^(total|hours|headcount|staff|sales|target)/i.test(person)) return;
+        const normTime = normalizeShiftRange(row[key]);
+        if (!normTime || normTime === "OFF") return;
+
+        if (!shiftBuckets.has(normTime)) shiftBuckets.set(normTime, []);
+        if (!shiftBuckets.get(normTime).includes(person)) {
+          shiftBuckets.get(normTime).push(person);
+        }
+      });
+
+      const shifts = Array.from(shiftBuckets.entries())
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([time, staff]) => ({ time, staff }));
+
+      return {
+        day: label,
+        date: String(extracted.dayDates?.[key] || "").trim(),
+        shifts
+      };
+    });
+
+    const newWeek = {
+      name: formatWeekLabel(extracted.name),
+      startDate: inferStartDate({ startDate: extracted.startDate, days }),
+      days
+    };
 
     const existingIdx = weeks.findIndex(
-      (w) => w.startDate === parsedWeek.startDate || (formatWeekLabel(w.name).toLowerCase() === parsedWeek.name.toLowerCase() && getWeekYear(w) === getWeekYear(parsedWeek))
+      (w) => w.startDate === newWeek.startDate || (formatWeekLabel(w.name).toLowerCase() === newWeek.name.toLowerCase() && getWeekYear(w) === getWeekYear(newWeek))
     );
     if (existingIdx !== -1) {
-      weeks[existingIdx] = parsedWeek;
+      weeks[existingIdx] = newWeek;
     } else {
-      weeks.push(parsedWeek);
+      weeks.push(newWeek);
     }
 
     weeks = normalizeAndSortWeeks(weeks);
-    const savedIdx = weeks.findIndex((w) => w.startDate === parsedWeek.startDate);
+    const savedIdx = weeks.findIndex((w) => w.startDate === newWeek.startDate);
     activeIdx = savedIdx !== -1 ? savedIdx : weeks.length - 1;
 
     renderTabs();
     renderSchedule();
+    closeUploadModal();
     await persistWeeksToCloud(weeks);
-
-    statusEl.textContent = "Shifts extracted & synced!";
-    setTimeout(() => closeUploadModal(), 500);
   } catch (err) {
-    statusEl.className = "text-xs font-medium text-rose-600 min-h-[18px]";
+    statusEl.className = "text-xs font-medium text-rose-600 min-h-[20px] flex items-center gap-2";
     statusEl.textContent = "Error: " + err.message;
   } finally {
     btn.disabled = false;
+    btn.innerHTML = `<span>Scan & Save Rota</span>`;
   }
+}
+
+/* Inline Day Shift Editor */
+let editingDayIdx = null;
+
+function ensureEditModalExists() {
+  if (document.getElementById("editDayModal")) return;
+  const modalHtml = `
+    <div id="editDayModal" class="hidden fixed inset-0 bg-zinc-950/40 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div class="bg-white rounded-t-3xl sm:rounded-3xl shadow-float border border-zinc-200 w-full max-w-md max-h-[88vh] flex flex-col overflow-hidden p-6">
+        <div class="flex items-center justify-between pb-4 border-b border-zinc-100">
+          <div>
+            <h2 id="editDayTitle" class="font-semibold text-zinc-950 text-[15px] tracking-tight">Edit Shifts</h2>
+            <p class="text-[11px] text-zinc-500">Comma-separated staff names per shift block</p>
+          </div>
+          <button type="button" onclick="closeEditDayModal()"
+            class="text-zinc-400 hover:text-zinc-800 rounded-xl hover:bg-zinc-100 transition w-8 h-8 flex items-center justify-center">
+            <i class="fa-solid fa-xmark text-sm"></i>
+          </button>
+        </div>
+        <div id="editDayRows" class="mt-4 space-y-3 overflow-y-auto pr-1 flex-1"></div>
+        <button type="button" onclick="addEditShiftRow()"
+          class="mt-3 w-full py-2 rounded-xl border border-dashed border-zinc-300 hover:border-emerald-500 text-xs font-semibold text-zinc-600 hover:text-emerald-700 transition">
+          + Add Shift Block
+        </button>
+        <div class="flex items-center justify-end gap-2 pt-4 mt-4 border-t border-zinc-100">
+          <button type="button" onclick="closeEditDayModal()"
+            class="px-4 py-2.5 border border-zinc-200 text-zinc-600 rounded-xl text-xs font-semibold hover:bg-zinc-50 transition">
+            Cancel
+          </button>
+          <button type="button" onclick="saveEditDayModal()"
+            class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold transition shadow-2xs">
+            Save Changes
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.insertAdjacentHTML("beforeend", modalHtml);
+}
+
+function buildEditShiftRowHtml(time = "", staffArr = []) {
+  return `
+    <div class="edit-shift-row bg-zinc-50 border border-zinc-200/80 rounded-2xl p-3 space-y-2">
+      <div class="flex items-center gap-2">
+        <input type="text" class="edit-shift-time flex-1 px-3 py-1.5 bg-white border border-zinc-200 rounded-xl text-xs font-semibold text-zinc-900 focus:outline-none focus:border-emerald-600"
+          placeholder="09:00 - 18:00" value="${escapeHtml(time)}">
+        <button type="button" onclick="this.closest('.edit-shift-row').remove()" aria-label="Remove shift"
+          class="w-7 h-7 rounded-lg text-zinc-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center">
+          <i class="fa-regular fa-trash-can text-xs"></i>
+        </button>
+      </div>
+      <input type="text" class="edit-shift-staff w-full px-3 py-1.5 bg-white border border-zinc-200 rounded-xl text-xs text-zinc-800 focus:outline-none focus:border-emerald-600"
+        placeholder="Ana, Faisal, Kasia" value="${escapeHtml(staffArr.join(", "))}">
+    </div>
+  `;
+}
+
+function openEditDayModal(dayIdx) {
+  ensureEditModalExists();
+  editingDayIdx = dayIdx;
+  const dayObj = weeks[activeIdx]?.days?.[dayIdx];
+  if (!dayObj) return;
+  document.getElementById("editDayTitle").textContent = `Edit ${dayObj.day} (${dayObj.date})`;
+  const rowsContainer = document.getElementById("editDayRows");
+  rowsContainer.innerHTML = (dayObj.shifts || []).map((s) => buildEditShiftRowHtml(s.time, s.staff)).join("");
+  document.getElementById("editDayModal").classList.remove("hidden");
+}
+
+function addEditShiftRow() {
+  const rowsContainer = document.getElementById("editDayRows");
+  rowsContainer?.insertAdjacentHTML("beforeend", buildEditShiftRowHtml("", []));
+}
+
+function closeEditDayModal() {
+  document.getElementById("editDayModal")?.classList.add("hidden");
+  editingDayIdx = null;
+}
+
+async function saveEditDayModal() {
+  if (editingDayIdx === null || !weeks[activeIdx]?.days?.[editingDayIdx]) return;
+  const rowEls = Array.from(document.querySelectorAll("#editDayRows .edit-shift-row"));
+  const updatedShifts = rowEls.map((el) => {
+    const time = el.querySelector(".edit-shift-time")?.value.trim() || "";
+    const staffRaw = el.querySelector(".edit-shift-staff")?.value || "";
+    const staff = staffRaw.split(",").map((s) => s.trim()).filter(Boolean);
+    return { time, staff };
+  }).filter((s) => s.time && s.staff.length > 0);
+
+  weeks[activeIdx].days[editingDayIdx].shifts = updatedShifts;
+  closeEditDayModal();
+  renderSchedule(false);
+  await persistWeeksToCloud(weeks);
 }
 
 /* Progressive Web App (PWA) Setup */
@@ -1282,6 +1596,10 @@ Object.assign(window, {
   importBackupJson,
   handleFileSelect,
   processRotaPhoto,
+  openEditDayModal,
+  addEditShiftRow,
+  closeEditDayModal,
+  saveEditDayModal,
   installPwaApp
 });
 </script>
